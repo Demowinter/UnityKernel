@@ -15,10 +15,12 @@ namespace Kernel::DriverSubsystem {
     bool loadDriver(DriverID id);
     void unloadDriver(DriverID id);
 
-    STDLib::Vector<DriverID> getDrivers(Driver::Category category = Driver::Category::ANY, Driver::Type type = Driver::Type::ANY);
-    STDLib::Vector<DriverID> getLoadedDrivers(Driver::Category category = Driver::Category::ANY, Driver::Type type = Driver::Type::ANY);
+    STDLib::Vector<DriverID> getDrivers(Driver::Category category = Driver::Category::Any, Driver::Type type = Driver::Type::Any);
+    STDLib::Vector<DriverID> getLoadedDrivers(Driver::Category category = Driver::Category::Any, Driver::Type type = Driver::Type::Any);
 
     bool isDriverLoaded(DriverID id);
 
     Driver::Info getDriverInfo(DriverID id);
+
+    // Driver::BaseDriver* getDriverInstance(DriverID id);
 }

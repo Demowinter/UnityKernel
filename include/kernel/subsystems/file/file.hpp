@@ -2,7 +2,7 @@
 #include <limits>
 #include <cstddef>
 #include <cstdint>
-#include <kernel/subsystems/auth.hpp>
+#include <kernel/subsystems/auth/auth.hpp>
 
 namespace Kernel::FileSubsystem {
     using ResourceID = std::size_t;
