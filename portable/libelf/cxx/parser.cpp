@@ -12,7 +12,7 @@ namespace ELF {
         header.ident = cursor.read<ELFIdent>();
 
         bool errorFlag = memcmp(header.ident.magic, ELF::elfmagic, 4)
-                            || header.ident.endian != ELFEndian::LITTLE
+                            || header.ident.endian != ELFEndian::Little
                             || header.ident.elfclass != ELFClass::ELF64
                             && header.ident.elfclass != ELFClass::ELF32
                             || header.ident.elfclass == ELFClass::ELF64

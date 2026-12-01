@@ -1,8 +1,9 @@
 #include <kernel/filesystem.hpp>
 #include <kernel/fat32.hpp>
 #include <kernel/ext4.hpp>
-#include <kernel/subsystems/driver.hpp>
-#include <kernel/subsystems/file.hpp>
+#include <kernel/subsystems/driver/driver.hpp>
+#include <kernel/subsystems/file/file.hpp>
+#include <kernel/subsystems/block/block.hpp>
 #include <drivers/blockdev/ramdisk.hpp>
 #include <libbase/memory.hpp>
 

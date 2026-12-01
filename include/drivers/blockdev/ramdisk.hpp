@@ -12,10 +12,10 @@ namespace Driver::Blockdev {
         bool initialize() override;
         void finalize() override;
 
-        BlockDeviceID createDevice() override;
-        STDLib::Vector<BlockDeviceID> listDevices() override;
+        // BlockDeviceID createDevice() override;
+        // STDLib::Vector<BlockDeviceID> listDevices() override;
 
-        void resize(BlockDeviceID blkid, uint32_t sectors) override;
+        bool resize(BlockDeviceID blkid, uint32_t sectors) override;
 
         bool read(BlockDeviceID blkid, uint32_t lba, void* buffer, uint32_t count = 1) const override;
         bool write(BlockDeviceID blkid, uint32_t lba, const void* buffer, uint32_t count = 1) override;

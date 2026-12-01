@@ -30,7 +30,7 @@ namespace Driver::FS {
 
     class FSDriver : public BaseDriver {
     public:
-        FSDriver(Type driType) : BaseDriver{Category::FS, driType} {}
+        FSDriver(Type driType) : BaseDriver{Category::Fs, driType} {}
         virtual ~FSDriver() = default;
 
         const char* statusText(Status status);

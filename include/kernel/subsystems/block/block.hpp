@@ -6,14 +6,11 @@
 
 namespace Kernel::BlockSubsystem {
     using ResourceID = std::size_t;
-    
+
     constexpr ResourceID invalidID = std::numeric_limits<ResourceID>::max();
 
     void initialize();
     void finalize();
-
-    // void registerDriver(Driver::BaseDriver* instance);
-    // void unregisterDriver(Driver::BaseDriver* instance);
 
     STDLib::Vector<ResourceID> listBlockDevice();
 

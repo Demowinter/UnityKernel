@@ -10,7 +10,7 @@
 #include <drivers/ahci/ahci.hpp>
 #include <unityboot/protocol.hpp>
 #include <kernel/heap.hpp>
-#include <kernel/subsystems/driver.hpp>
+#include <kernel/subsystems/driver/driver.hpp>
 #include <kernel/console.hpp>
 #include <kernel/shell.hpp>
 #include <kernel/filesystem.hpp>

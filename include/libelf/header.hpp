@@ -9,49 +9,50 @@ namespace ELF {
     constexpr uint16_t shentmax = 0xff00;
 
     enum class ELFClass : uint8_t {
-        NONE,
+        None,
         ELF32,
         ELF64
     };
 
     enum class ELFEndian : uint8_t {
-        NONE,
-        LITTLE,
-        BIG
+        None,
+        Little,
+        Big
     };
 
     enum class ELFABI : uint8_t {
-        NONE        = 0U,
-        SYSV        = NONE,
+        None        = 0U,
+        SysV        = None,
         HPUX        = 1U,
-        NETBSD      = 2U,
+        NetBSD      = 2U,
         GNU         = 3U,
-        LINUX       = GNU,
-        SOLARIS     = 6U,
+        Linux       = GNU,
+        Solaris     = 6U,
         AIX         = 7U,
         IRIX        = 8U,
-        FREEBSD     = 9U,
+        FreeBSD     = 9U,
         TRU64       = 10U,
-        MODESTO     = 11U,
-        OPENBSD     = 12U,
+        Modesto     = 11U,
+        OpenBSD     = 12U,
         ARM_EABI    = 64U,
         ARM         = 97U,
-        STANDALONE  = 255U
+        Standalone  = 255U
     };
 
     enum class ELFType : uint16_t {
-        NONE,
-        RELOC,
-        EXEC,
-        DYN,
-        CORE
+        None,
+        Relocatable,
+        Executable,
+        Dynamic,
+        Core
     };
 
     enum class ELFMachine : uint16_t {
-        NONE        = 0U,
+        None        = 0U,
         SPARC       = 2U,
         I386        = 3U,
         M68K        = 4U,
+        M88K        = 5U,
         MIPS        = 8U,
         PPC         = 20U,
         PPC64       = 21U,
@@ -69,65 +70,63 @@ namespace ELF {
     };
 
     enum class ELFVersion : uint32_t {
-        NONE,
-        CURRENT,
-        NUM
+        None,
+        Current,
+        Num
     };
 
     enum class ELFSegmentType : uint32_t {
-        NONE,
-        LOAD,
-        DYNAMIC,
-        INTERP,
-        NOTE,
-        SHLIB,
+        None,
+        Load,
+        Dynamic,
+        Interpret,
+        Note,
+        Shlib,
         PHDR,
-        TLS,
-        NUM
+        TLS
     };
 
     enum class ELFSegmentFlag : uint32_t {
-        EXEC = 0x01,
-        WRITE = 0x02,
-        READ = 0x04
+        Execute = 0x01,
+        Write   = 0x02,
+        Read    = 0x04
     };
 
     enum class ELFSectionType : uint32_t {
-        NONE            = 0,
-        PROGBITS        = 1,
-        SYMTAB          = 2,
-        STRTAB          = 3,
-        RELA            = 4,
-        HASH            = 5,
-        DYNAMIC         = 6,
-        NOTE            = 7,
-        NOBITS          = 8,
-        REL             = 9,
-        SHLIB           = 10,
-        DYNSYM          = 11,
-        INIT_ARRAY      = 14,
-        FINI_ARRAY      = 15,
-        PREINIT_ARRAY   = 16,
-        GROUP           = 17,
-        SYMTAB_SHNDX    = 18,
-        RELR            = 19,
-        NUM             = 20,
+        None            = 0,
+        Progbits        = 1,
+        Symtab          = 2,
+        Strtab          = 3,
+        Rela            = 4,
+        Hash            = 5,
+        Dynamic         = 6,
+        Note            = 7,
+        Nobits          = 8,
+        Rel             = 9,
+        Shlib           = 10,
+        Dynsym          = 11,
+        InitArray       = 14,
+        FiniArray       = 15,
+        PreinitArray    = 16,
+        Group           = 17,
+        SymtabShndx     = 18,
+        Relr            = 19,
         GNU_ATTRIBUTES  = 0x6ffffff5,
         GNU_HASH        = 0x6ffffff6,
         GNU_LIBLIST     = 0x6ffffff7,
-        CHECKSUM        = 0x6ffffff8,
+        Checksum        = 0x6ffffff8,
         GNU_VERDEF      = 0x6ffffffd,
         GNU_VERNEED     = 0x6ffffffe,
         GNU_VERSYM      = 0x6fffffff
     };
 
     enum class ELFSectionFlag : uint64_t {
-        WRITE   = 0x01,
-        ALLOC   = 0x02,
-        EXEC    = 0x04,
-        MERGE   = 0x10,
-        STRINGS = 0x20,
-        INFO    = 0x40
+        Write       = 0x01,
+        Allocate    = 0x02,
+        Execute     = 0x04,
+        Merge       = 0x10,
+        Strings     = 0x20,
+        Info        = 0x40
     };
 
     struct ELFIdent {

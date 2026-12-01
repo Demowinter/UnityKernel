@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <kernel/console.hpp>
-#include <kernel/subsystems/memory.hpp>
+#include <kernel/subsystems/memory/memory.hpp>
 
 namespace Kernel::Memory {
     // class MemorySubsystem {

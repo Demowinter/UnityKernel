@@ -1,8 +1,8 @@
 #include <cstdint>
 #include <libarch/x86/pmio.hpp>
 #include <kernel/heap.hpp>
-#include <kernel/subsystems/block.hpp>
-#include <kernel/subsystems/pci.hpp>
+#include <kernel/subsystems/block/block.hpp>
+#include <kernel/subsystems/pci/pci.hpp>
 #include <libplatform/pci.hpp>
 #include <drivers/ahci/ahci.hpp>
 

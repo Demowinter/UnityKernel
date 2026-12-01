@@ -62,7 +62,7 @@ namespace ELF {
 
     void ELFFile::load() {
         for (auto segment : segmentTable) {
-            if (segment.type != ELFSegmentType::LOAD) continue;
+            if (segment.type != ELFSegmentType::Load) continue;
 
             memmove(reinterpret_cast<void*>(segment.paddr), static_cast<uint8_t*>(baseAddr) + segment.offset, segment.fsize);
             memset(reinterpret_cast<void*>(segment.paddr + segment.fsize), 0, segment.msize - segment.fsize);

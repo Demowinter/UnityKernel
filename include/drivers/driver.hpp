@@ -3,17 +3,17 @@
 
 namespace Driver {
     enum class Category {
-        ANY,
-        DEV,    // Device driver category
-        BLK,    // Blockdev driver category
-        FS      // Filesystem driver category
+        Any,
+        Dev,    // Device driver category
+        Blk,    // Blockdev driver category
+        Fs      // Filesystem driver category
     };
 
     enum class Type {
-        ANY,
-        RAMDISK,
-        FAT32,
-        EXT4,
+        Any,
+        RamDisk,
+        Fat32,
+        Ext4,
         AHCI,
         UHC
     };

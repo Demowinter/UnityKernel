@@ -3,7 +3,7 @@
 #include <kernel/filesystem.hpp>
 #include <kernel/system.hpp>
 #include <kernel/dformat.hpp>
-#include <kernel/subsystems/driver.hpp>
+#include <kernel/subsystems/driver/driver.hpp>
 #include <libarch/cpu.hpp>
 #include <libarch/timer.hpp>
 #include <libplatform/pci.hpp>

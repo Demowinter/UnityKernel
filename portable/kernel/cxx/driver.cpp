@@ -1,11 +1,11 @@
-#include <type_traits>
 #include <algorithm>
 #include <cstdint>
 #include <libstd/vector.hpp>
 #include <libstd/map.hpp>
+#include <libstd/idreg.hpp>
 #include <drivers/driver.hpp>
 #include <drivers/loadlist.hpp>
-#include <kernel/subsystems/driver.hpp>
+#include <kernel/subsystems/driver/driver.hpp>
 
 namespace Kernel::DriverSubsystem {
     struct DriverEntry {
@@ -16,6 +16,7 @@ namespace Kernel::DriverSubsystem {
 
     static DriverID nextID = 0;
     static STDLib::Vector<DriverID> freeIDs;
+    static STDLib::IDRegistry<DriverID, invalidID> registry;
 
     static STDLib::Map<DriverID, DriverEntry> drivers;
 
@@ -24,22 +25,22 @@ namespace Kernel::DriverSubsystem {
     constexpr uint8_t excludeUnloadedFlag = 0x04;
     
 
-    DriverID allocDriverID() {
-        DriverID id = invalidID;
+    // DriverID allocDriverID() {
+    //     DriverID id = invalidID;
 
-        if (freeIDs.size()) {
-            id = freeIDs.back();
-            freeIDs.pop_back();
-        }
+    //     if (freeIDs.size()) {
+    //         id = freeIDs.back();
+    //         freeIDs.pop_back();
+    //     }
 
-        else if (nextID != invalidID) id = nextID++;
+    //     else if (nextID != invalidID) id = nextID++;
 
-        return id;
-    }
+    //     return id;
+    // }
 
-    void freeDriverID(DriverID id) {
-        if (std::find(freeIDs.begin(), freeIDs.end(), id) == freeIDs.end()) freeIDs.push_back(id);
-    }
+    // void freeDriverID(DriverID id) {
+    //     if (std::find(freeIDs.begin(), freeIDs.end(), id) == freeIDs.end()) freeIDs.push_back(id);
+    // }
 
     STDLib::Vector<DriverID> findDrivers(Driver::Category category, Driver::Type type, uint8_t excludeFlag) {
         STDLib::Vector<DriverID> drilist;
@@ -47,8 +48,8 @@ namespace Kernel::DriverSubsystem {
         for (const auto& [id, driver] : drivers) {
             Driver::Info driinfo = driver.instance->info();
             
-            bool category_ok = driinfo.category == category || category == Driver::Category::ANY;
-            bool type_ok = driinfo.type == type || type == Driver::Type::ANY;
+            bool category_ok = driinfo.category == category || category == Driver::Category::Any;
+            bool type_ok = driinfo.type == type || type == Driver::Type::Any;
             bool exclude_ok = excludeFlag & excludeNoneFlag || (excludeFlag & excludeLoadedFlag && !driver.loaded)  || (excludeFlag & excludeUnloadedFlag && driver.loaded);
 
             if (category_ok && type_ok && exclude_ok) drilist.push_back(id);
@@ -60,7 +61,7 @@ namespace Kernel::DriverSubsystem {
     //----------------------API----------------------
 
     void initialize() {
-        for (const auto& driver : Driver::loadDriverList()) drivers.insert(allocDriverID(), DriverEntry{false, driver});
+        for (const auto& driver : Driver::loadDriverList()) drivers.insert(registry.allocate(), DriverEntry{false, driver});
     }
 
     void finalize() {
@@ -88,6 +89,8 @@ namespace Kernel::DriverSubsystem {
     }
 
     void unloadDriver(DriverID id) {
+        if (id == invalidID || !isDriverLoaded(id)) return;
+
         auto& driver = drivers.at(id);
 
         driver.instance->finalize();
@@ -103,7 +106,7 @@ namespace Kernel::DriverSubsystem {
     }
 
     bool isDriverLoaded(DriverID id) {
-        return drivers.at(id).loaded;
+        return (id != invalidID) ? drivers.at(id).loaded : false;
     }
 
     Driver::Info getDriverInfo(DriverID id) {

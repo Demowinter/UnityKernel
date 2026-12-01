@@ -1,11 +1,14 @@
 #include <algorithm>
 #include <libbase/memory.hpp>
 #include <drivers/blockdev/ramdisk.hpp>
+#include <kernel/subsystems/block/block.hpp>
 
 namespace Driver::Blockdev {
-    RamdiskDriver::RamdiskDriver() : BlockdevDriver{Type::RAMDISK} {}
+    RamdiskDriver::RamdiskDriver() : BlockdevDriver{Type::RamDisk} {}
 
     bool RamdiskDriver::initialize() {
+        // Kernel::BlockSubsystem::registerDriver(this);
+
         return true;
     }
 
@@ -13,9 +16,10 @@ namespace Driver::Blockdev {
         // for (auto it = resources.begin(); it != resources.end(); it++) Kernel::ResourceSubsystem::unregisterResource(it.key());
     }
 
-    void RamdiskDriver::resize(BlockDeviceID blkid, uint32_t sectors) {
-        devices.at(blkid) = STDLib::Vector<uint8_t>(
-            0, static_cast<size_t>(sectors) * sectorSize);
+    bool RamdiskDriver::resize(BlockDeviceID blkid, uint32_t sectors) {
+        devices.at(blkid) = STDLib::Vector<uint8_t>(0, static_cast<size_t>(sectors) * sectorSize);
+
+        return true;
     }
 
     bool RamdiskDriver::read(BlockDeviceID blkid, uint32_t lba, void* buffer, uint32_t count) const {

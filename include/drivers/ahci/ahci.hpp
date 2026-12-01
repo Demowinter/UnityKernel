@@ -1,7 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
-#include <kernel/subsystems/block.hpp>
+#include <kernel/subsystems/block/block.hpp>
 #include <drivers/blockdev.hpp>
 
 namespace Driver::AHCI {

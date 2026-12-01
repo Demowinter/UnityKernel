@@ -29,7 +29,7 @@ namespace Driver::FS {
 
     class FAT32Driver : public FSDriver {
     public:
-        FAT32Driver() : FSDriver{Type::FAT32} {};
+        FAT32Driver() : FSDriver{Type::Fat32} {};
 
         bool initialize() override;
         void finalize() override;

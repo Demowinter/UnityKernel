@@ -3,23 +3,23 @@
 
 namespace Platform {
     enum class FirmwareType {
-        NONE,
+        None,
         ROMFW,
         BIOS,
         UEFI
     };
 
     enum class BootloaderType {
-        NONE,
+        None,
         GRUB,
-        UBOOT,
-        LIMINE,
-        SYSDBOOT
+        UBoot,
+        Limine,
+        SystemDBoot
     };
 
     // Hardware Description Type
     enum class HDType {
-        NONE,
+        None,
         ACPI,
         DeviceTree,
         Firmware

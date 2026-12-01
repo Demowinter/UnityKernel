@@ -32,11 +32,11 @@ namespace ELF::Utils {
 
         ENV::TTY::info("  Endian:      ", false);
         switch (header.ident.endian) {
-            case ELFEndian::LITTLE:
+            case ELFEndian::Little:
                 ENV::TTY::println("Little Endian");
                 break;
 
-            case ELFEndian::BIG:
+            case ELFEndian::Big:
                 ENV::TTY::println("Big Endian");
                 break;
 
@@ -58,7 +58,7 @@ namespace ELF::Utils {
 
         ENV::TTY::info("  ABI:         ", false);
         switch (header.ident.abi) {
-            case ELFABI::SYSV:
+            case ELFABI::SysV:
                 ENV::TTY::println("System V");
                 break;
 
@@ -66,7 +66,7 @@ namespace ELF::Utils {
                 ENV::TTY::println("HP-UX");
                 break;
 
-            case ELFABI::NETBSD:
+            case ELFABI::NetBSD:
                 ENV::TTY::println("NetBSD");
                 break;
 
@@ -74,7 +74,7 @@ namespace ELF::Utils {
                 ENV::TTY::println("GNU/Linux");
                 break;
 
-            case ELFABI::SOLARIS:
+            case ELFABI::Solaris:
                 ENV::TTY::println("Solaris");
                 break;
 
@@ -86,11 +86,11 @@ namespace ELF::Utils {
                 ENV::TTY::println("IRIX");
                 break;
 
-            case ELFABI::FREEBSD:
+            case ELFABI::FreeBSD:
                 ENV::TTY::println("FreeBSD");
                 break;
 
-            case ELFABI::OPENBSD:
+            case ELFABI::OpenBSD:
                 ENV::TTY::println("OpenBSD");
                 break;
 
@@ -102,7 +102,7 @@ namespace ELF::Utils {
                 ENV::TTY::println("ARM");
                 break;
 
-            case ELFABI::STANDALONE:
+            case ELFABI::Standalone:
                 ENV::TTY::println("Standalone");
                 break;
 
@@ -113,17 +113,17 @@ namespace ELF::Utils {
 
         ENV::TTY::info("  Type:        ", false);
         switch (header.type) {
-            case ELFType::NONE:  ENV::TTY::println("NONE"); break;
-            case ELFType::RELOC: ENV::TTY::println("REL");  break;
-            case ELFType::EXEC:  ENV::TTY::println("EXEC"); break;
-            case ELFType::DYN:   ENV::TTY::println("DYN");  break;
-            case ELFType::CORE:  ENV::TTY::println("CORE"); break;
+            case ELFType::None:  ENV::TTY::println("NONE"); break;
+            case ELFType::Relocatable: ENV::TTY::println("REL");  break;
+            case ELFType::Executable:  ENV::TTY::println("EXEC"); break;
+            case ELFType::Dynamic:   ENV::TTY::println("DYN");  break;
+            case ELFType::Core:  ENV::TTY::println("CORE"); break;
             default:             ENV::TTY::println("UNKNOWN"); break;
         }
 
         ENV::TTY::info("  Machine:     ", false);
         switch (header.machine) {
-            case ELFMachine::NONE:   ENV::TTY::println("None");   break;
+            case ELFMachine::None:   ENV::TTY::println("None");   break;
             case ELFMachine::I386:   ENV::TTY::println("i386");   break;
             case ELFMachine::X86_64: ENV::TTY::println("x86-64"); break;
             case ELFMachine::ARM:    ENV::TTY::println("ARM");    break;

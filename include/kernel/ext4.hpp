@@ -2,7 +2,7 @@
 #include <string_view>
 #include <cstddef>
 #include <cstdint>
-#include <kernel/subsystems/file.hpp>
+#include <kernel/subsystems/file/file.hpp>
 #include <drivers/fs.hpp>
 
 namespace Driver::FS {
@@ -61,7 +61,7 @@ namespace Driver::FS {
     // without a journal / checksums (see writable()).
     class Ext4Driver : public FSDriver {
     public:
-        Ext4Driver() : FSDriver{Type::EXT4} {}
+        Ext4Driver() : FSDriver{Type::Ext4} {}
 
         bool initialize() override;
         void finalize() override;

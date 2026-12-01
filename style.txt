@@ -1,4 +1,5 @@
 data types (classes, structures, Enum) -> PascalCase
+enum entries -> PascalCase or UPPER_CASE if it is an abbreviation or an acronym
 namespaces -> PascalCase
 
 functions -> camelCase
