@@ -280,7 +280,7 @@ CommandStatus executeCommand(DriverID id, Cmd command, Payload& payload);
 ``` cpp
 IOCommand cmd{};
 
-DriverSubsystem::executeCommand(driverID,BlockSubsystem::Command::ReadDevice, cmd);
+DriverSubsystem::executeCommand(driverID, BlockSubsystem::Command::ReadDevice, cmd);
 ```
 
 Шаблонне перевантаження формує універсальний контейнер автоматично:
@@ -528,15 +528,9 @@ std::optional<std::size_t> readBlockDevice(ResourceID id, void* dest, std::size_
     cmd.size = sectors;
     cmd.buffer = static_cast<std::uint8_t*>(dest);
 
-    DriverSubsystem::CommandStatus status =
-        DriverSubsystem::executeCommand(
-            device.driver,
-            Command::ReadDevice,
-            cmd
-        );
+    DriverSubsystem::CommandStatus status = DriverSubsystem::executeCommand(device.driver, Command::ReadDevice, cmd);
 
-    if (status != DriverSubsystem::CommandStatus::Success)
-        return std::nullopt;
+    if (status != DriverSubsystem::CommandStatus::Success) return std::nullopt;
 
     return cmd.size;
 }
@@ -567,7 +561,7 @@ std::optional<std::size_t> readBlockDevice(ResourceID id, void* dest, std::size_
 ``` text
 Requested sectors: 16
 Read sectors:      10
-Status:             Success
+Status:            Success
 ```
 
 Часткове читання є нормальним сценарієм.
