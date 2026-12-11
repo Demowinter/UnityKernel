@@ -1,10 +1,10 @@
 set(KERNEL_SOURCES
     cxx/obsolete/block.cpp
-    cxx/block.cpp
-    cxx/dformat.cpp
-    cxx/fat32.cpp
-    cxx/filesystem.cpp
-    cxx/ext4.cpp
+    # cxx/block.cpp
+    # cxx/dformat.cpp
+    # cxx/fat32.cpp
+    # cxx/filesystem.cpp
+    # cxx/ext4.cpp
     # cxx/resource.cpp
     cxx/driver.cpp
     cxx/memory.cpp

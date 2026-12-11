@@ -1,15 +1,15 @@
 #include <kernel/shell.hpp>
 #include <kernel/console.hpp>
-#include <kernel/filesystem.hpp>
+// #include <kernel/filesystem.hpp>
 #include <kernel/system.hpp>
-#include <kernel/dformat.hpp>
+// #include <kernel/dformat.hpp>
 #include <kernel/subsystems/driver/driver.hpp>
 #include <libarch/cpu.hpp>
 #include <libarch/timer.hpp>
 #include <libplatform/pci.hpp>
 #include <libstd/string.hpp>
 #include <libbase/string.hpp>
-#include <drivers/ahci/ahci.hpp>
+// #include <drivers/ahci/ahci.hpp>
 
 namespace Kernel::Shell {
     //Compare strings
@@ -67,24 +67,24 @@ namespace Kernel::Shell {
         Console::print(text);
     }
 
-    static void printFsError(std::string_view command, std::string_view target, Filesystem::Status status) {
-        if (status == Filesystem::Status::ok) return;
+    // static void printFsError(std::string_view command, std::string_view target, Filesystem::Status status) {
+        // if (status == Filesystem::Status::ok) return;
 
-        Console::print(command);
-        if (!target.empty()) {
-            Console::print(": ");
-            Console::print(target);
-        }
-        Console::print(": ");
-        Console::println(Filesystem::statusText(status));
-    }
+        // Console::print(command);
+        // if (!target.empty()) {
+        //     Console::print(": ");
+        //     Console::print(target);
+        // }
+        // Console::print(": ");
+        // Console::println(Filesystem::statusText(status));
+    // }
 
-    static void printEntry(const Filesystem::EntryInfo& entry, void*) {
-        Console::print(entry.directory ? "d " : "- ");
-        Console::print(STDLib::toString(entry.size));
-        Console::print(" ");
-        Console::println(entry.name);
-    }
+    // static void printEntry(const Filesystem::EntryInfo& entry, void*) {
+    //     Console::print(entry.directory ? "d " : "- ");
+    //     Console::print(STDLib::toString(entry.size));
+    //     Console::print(" ");
+    //     Console::println(entry.name);
+    // }
 
     static void printChunk(std::string_view chunk, void*) {
         printView(chunk);
@@ -179,7 +179,7 @@ namespace Kernel::Shell {
 
     static void cmdPwd(std::string_view args) {
         (void)args;
-        Console::println(Filesystem::cwd());
+        // Console::println(Filesystem::cwd());
     }
 
         static void dformat(std::string_view args) {
@@ -302,22 +302,22 @@ namespace Kernel::Shell {
             return;
         }
 
-        Filesystem::Status status = Filesystem::unmountSata();
-        if (status == Filesystem::Status::ok) {
-            Console::println("unmnt: returned to the ext4 RAM filesystem");
-        } else {
-            printFsError("unmnt", "SATA", status);
-        }
+        // Filesystem::Status status = Filesystem::unmountSata();
+        // if (status == Filesystem::Status::ok) {
+        //     Console::println("unmnt: returned to the ext4 RAM filesystem");
+        // } else {
+        //     printFsError("unmnt", "SATA", status);
+        // }
     }
 
     static void cmdLs(std::string_view args) {
-        Filesystem::Status status = Filesystem::list(args.empty() ? std::string_view(".") : args, printEntry, nullptr);
-        printFsError("ls", args, status);
+        // Filesystem::Status status = Filesystem::list(args.empty() ? std::string_view(".") : args, printEntry, nullptr);
+        // printFsError("ls", args, status);
     }
 
     static void cmdCd(std::string_view args) {
-        Filesystem::Status status = Filesystem::changeDirectory(args.empty() ? std::string_view("/") : args);
-        printFsError("cd", args, status);
+        // Filesystem::Status status = Filesystem::changeDirectory(args.empty() ? std::string_view("/") : args);
+        // printFsError("cd", args, status);
     }
 
     static void cmdCat(std::string_view args) {
@@ -326,9 +326,9 @@ namespace Kernel::Shell {
             return;
         }
 
-        Filesystem::Status status = Filesystem::readFile(args, printChunk, nullptr);
-        if (status == Filesystem::Status::ok) Console::newline();
-        else printFsError("cat", args, status);
+        // Filesystem::Status status = Filesystem::readFile(args, printChunk, nullptr);
+        // if (status == Filesystem::Status::ok) Console::newline();
+        // else printFsError("cat", args, status);
     }
 
     static void cmdTouch(std::string_view args) {
@@ -337,8 +337,8 @@ namespace Kernel::Shell {
             return;
         }
 
-        Filesystem::Status status = Filesystem::touch(args);
-        printFsError("touch", args, status);
+        // Filesystem::Status status = Filesystem::touch(args);
+        // printFsError("touch", args, status);
     }
 
     static void cmdWrite(std::string_view args) {
@@ -350,8 +350,8 @@ namespace Kernel::Shell {
             return;
         }
 
-        Filesystem::Status status = Filesystem::writeFile(path, text, false);
-        printFsError("write", path, status);
+        // Filesystem::Status status = Filesystem::writeFile(path, text, false);
+        // printFsError("write", path, status);
     }
 
     static void cmdAppend(std::string_view args) {
@@ -363,8 +363,8 @@ namespace Kernel::Shell {
             return;
         }
 
-        Filesystem::Status status = Filesystem::writeFile(path, text, true);
-        printFsError("append", path, status);
+        // Filesystem::Status status = Filesystem::writeFile(path, text, true);
+        // printFsError("append", path, status);
     }
 
     static void cmdMkdir(std::string_view args) {
@@ -373,8 +373,8 @@ namespace Kernel::Shell {
             return;
         }
 
-        Filesystem::Status status = Filesystem::makeDirectory(args);
-        printFsError("mkdir", args, status);
+        // Filesystem::Status status = Filesystem::makeDirectory(args);
+        // printFsError("mkdir", args, status);
     }
 
     static void cmdRm(std::string_view args) {
@@ -383,8 +383,8 @@ namespace Kernel::Shell {
             return;
         }
 
-        Filesystem::Status status = Filesystem::remove(args);
-        printFsError("rm", args, status);
+        // Filesystem::Status status = Filesystem::remove(args);
+        // printFsError("rm", args, status);
     }
 
     static void cmdStat(std::string_view args) {
@@ -393,19 +393,19 @@ namespace Kernel::Shell {
             return;
         }
 
-        Filesystem::EntryInfo info;
-        Filesystem::Status status = Filesystem::stat(args, info);
-        if (status != Filesystem::Status::ok) {
-            printFsError("stat", args, status);
-            return;
-        }
+        // Filesystem::EntryInfo info;
+        // Filesystem::Status status = Filesystem::stat(args, info);
+        // if (status != Filesystem::Status::ok) {
+        //     printFsError("stat", args, status);
+        //     return;
+        // }
 
-        Console::print(info.directory ? "directory " : "file ");
-        Console::println(info.name);
-        Console::print("size: ");
-        Console::println(STDLib::toString(info.size));
-        Console::print("id: ");
-        Console::println(STDLib::toString(info.cluster));
+        // Console::print(info.directory ? "directory " : "file ");
+        // Console::println(info.name);
+        // Console::print("size: ");
+        // Console::println(STDLib::toString(info.size));
+        // Console::print("id: ");
+        // Console::println(STDLib::toString(info.cluster));
     }
 
     static void cmdLspci([[maybe_unused]] std::string_view args) {
@@ -545,7 +545,7 @@ namespace Kernel::Shell {
     }
     Console::println(" ");
     Console::println("Welcome to UnityKernel Shell!");
-    Arch::Timer::sleep(1000);
+    Arch::Timer::sleep(5000);
 
     Console::clear();
     Console::print("Welcome to UnityKernel Shell! ");
@@ -557,7 +557,8 @@ namespace Kernel::Shell {
     char inputBuffer[bufferSize];
 
     while (true) {
-        Console::print(Filesystem::cwd());
+        // Console::print(Filesystem::cwd());
+        Console::print("/");
         Console::print(" $ ");
 
         size_t len = Console::readline(inputBuffer, bufferSize);

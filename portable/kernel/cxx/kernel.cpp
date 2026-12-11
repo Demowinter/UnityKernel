@@ -7,13 +7,13 @@
 #include <librt/runtime.hpp>
 #include <libstd/string.hpp>
 #include <libacpi/acpi.hpp>
-#include <drivers/ahci/ahci.hpp>
+// #include <drivers/ahci/ahci.hpp>
 #include <unityboot/protocol.hpp>
 #include <kernel/heap.hpp>
 #include <kernel/subsystems/driver/driver.hpp>
 #include <kernel/console.hpp>
 #include <kernel/shell.hpp>
-#include <kernel/filesystem.hpp>
+// #include <kernel/filesystem.hpp>
 
 namespace Kernel {
     extern "C" [[noreturn]] void kernelMain(const UnityBootProtocol::BootInfo& info) {
