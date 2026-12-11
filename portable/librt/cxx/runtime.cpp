@@ -21,10 +21,10 @@ struct ExitEntry {
     ExitEntry* prev;
 };
 
-constexpr size_t maxGuards = 128;
+constexpr std::size_t maxGuards = 128;
 
 [[maybe_unused]] static std::atomic_flag guardListLock;
-[[maybe_unused]] static std::array<uint64_t*, maxGuards> guardKeys;
+[[maybe_unused]] static std::array<std::uint64_t*, maxGuards> guardKeys;
 [[maybe_unused]] static std::array<std::atomic_int8_t, maxGuards> guardLocks;
 
 static ExitEntry* exitListEnd = nullptr;
@@ -37,7 +37,7 @@ extern "C" {
 
 // C++ ABI
 extern "C" {
-    int __cxa_guard_acquire(int64_t* guardObject) {
+    int __cxa_guard_acquire(std::int64_t* guardObject) {
         // while (guardListLock.test_and_set(std::memory_order_acquire));
 
         // lock(mutex)
@@ -47,13 +47,13 @@ extern "C" {
         return 1;
     }
 
-    void __cxa_guard_release(int64_t* guardObject) {
+    void __cxa_guard_release(std::int64_t* guardObject) {
         *guardObject = 1;
         
         // unlock(mutex)
     }
 
-    void __cxa_guard_abort(int64_t* guardObject) {
+    void __cxa_guard_abort(std::int64_t* guardObject) {
         CXXRuntime::abort("__cxa_guard_abort()", "error while constructing the object");
     }
 
@@ -97,19 +97,27 @@ namespace std {
 }
 
 // C++ memory API
-void* operator new(size_t size) {
-    return ENV::Memory::allocate(size);
+void* operator new(std::size_t size) {
+    void* ptr = ENV::Memory::allocate(size);
+
+    if (!ptr) CXXRuntime::abort("operator new()", "allocation error");
+
+    return ptr;
 }
 
-void* operator new[](size_t size) {
-    return ENV::Memory::allocate(size);
+void* operator new[](std::size_t size) {
+    void* ptr = ENV::Memory::allocate(size);
+
+    if (!ptr) CXXRuntime::abort("operator new[]()", "allocation error");
+
+    return ptr;
 }
 
 void operator delete(void* ptr) {
     ENV::Memory::deallocate(ptr);
 }
 
-void operator delete(void* ptr, size_t) {
+void operator delete(void* ptr, std::size_t) {
     ENV::Memory::deallocate(ptr);
 }
 
@@ -117,7 +125,7 @@ void operator delete[](void* ptr) {
     ENV::Memory::deallocate(ptr);
 }
 
-void operator delete[](void* ptr, size_t) {
+void operator delete[](void* ptr, std::size_t) {
     ENV::Memory::deallocate(ptr);
 }
 

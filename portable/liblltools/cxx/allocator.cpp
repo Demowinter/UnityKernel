@@ -4,22 +4,22 @@
 #include <liblltools/allocator.hpp>
 
 namespace LLTools {
-    FirstFitAllocator::FirstFitAllocator(uintptr_t heapStartAddr, uintptr_t heapEndAddr, size_t minBlockSize, size_t heapAlignment) : firstMemoryBlock{nullptr}, lastMemoryBlock{nullptr} {
+    FirstFitAllocator::FirstFitAllocator(std::uintptr_t heapStartAddr, std::uintptr_t heapEndAddr, std::size_t minBlockSize, std::size_t heapAlignment) : firstMemoryBlock{nullptr}, lastMemoryBlock{nullptr} {
         initialize(heapStartAddr, heapEndAddr, minBlockSize, heapAlignment);
     }
 
-    bool FirstFitAllocator::initialize(uintptr_t heapStartAddr, uintptr_t heapEndAddr, size_t minBlockSize, size_t heapAlignment) {
+    bool FirstFitAllocator::initialize(std::uintptr_t heapStartAddr, std::uintptr_t heapEndAddr, std::size_t minBlockSize, std::size_t heapAlignment) {
         if (firstMemoryBlock || lastMemoryBlock) return false;
 
         this->minBlockSize = minBlockSize;
         this->heapAlignment = heapAlignment;
 
-        uintptr_t heapDataAddr = initMemory(heapStartAddr, heapEndAddr);
+        std::uintptr_t heapDataAddr = initMemory(heapStartAddr, heapEndAddr);
 
         return heapDataAddr;
     }
 
-    uint8_t* FirstFitAllocator::allocate(size_t size) {
+    std::uint8_t* FirstFitAllocator::allocate(std::size_t size) {
         if (!firstMemoryBlock || !lastMemoryBlock) return nullptr;
         if (!size || size > usableHeapSize) return nullptr;
 
@@ -54,7 +54,7 @@ namespace LLTools {
         return lastMemoryBlock;
     }
 
-    void FirstFitAllocator::deallocate(uint8_t* ptr) {
+    void FirstFitAllocator::deallocate(std::uint8_t* ptr) {
         if (!ptr || !firstMemoryBlock || !lastMemoryBlock) return;
 
         MemoryBlockHeader* mbh = getHeader(ptr);
@@ -68,16 +68,16 @@ namespace LLTools {
         if (mbh->prev && !(mbh->prev->flags & used)) merge(mbh->prev, mbh);
     }
 
-    MemoryBlockHeader* FirstFitAllocator::split(MemoryBlockHeader* mbh, size_t size) {
+    MemoryBlockHeader* FirstFitAllocator::split(MemoryBlockHeader* mbh, std::size_t size) {
         if(!mbh) return nullptr;
         if (mbh->magic != memoryBlockMagic) return nullptr;
         if (mbh->flags & used || size > mbh->size) return nullptr;
 
-        uintptr_t fullDataStartAddr = dataStart(mbh);
-        uintptr_t fullDataEndAddr = dataEnd(mbh);
+        std::uintptr_t fullDataStartAddr = dataStart(mbh);
+        std::uintptr_t fullDataEndAddr = dataEnd(mbh);
 
-        uintptr_t secondDataAddr = alignAddress(fullDataStartAddr + size + sizeof(MemoryBlockHeader));
-        uintptr_t secondHeaderAddr = secondDataAddr - sizeof(MemoryBlockHeader);
+        std::uintptr_t secondDataAddr = alignAddress(fullDataStartAddr + size + sizeof(MemoryBlockHeader));
+        std::uintptr_t secondHeaderAddr = secondDataAddr - sizeof(MemoryBlockHeader);
 
         if (secondDataAddr + minBlockSize >= fullDataEndAddr) return mbh;
 
@@ -110,25 +110,25 @@ namespace LLTools {
         if (lastMemoryBlock == mbh2) lastMemoryBlock = mbh1;
     }
 
-    uintptr_t FirstFitAllocator::alignAddress(uintptr_t addr) {
+    std::uintptr_t FirstFitAllocator::alignAddress(std::uintptr_t addr) {
         return alignUp(addr, heapAlignment);
     }
 
-    uintptr_t FirstFitAllocator::dataStart(MemoryBlockHeader* mbh) {
+    std::uintptr_t FirstFitAllocator::dataStart(MemoryBlockHeader* mbh) {
         if(!mbh) return 0;
 
-        return (mbh->magic == memoryBlockMagic) ? reinterpret_cast<uintptr_t>(mbh) + sizeof(MemoryBlockHeader) : 0;
+        return (mbh->magic == memoryBlockMagic) ? reinterpret_cast<std::uintptr_t>(mbh) + sizeof(MemoryBlockHeader) : 0;
     }
 
-    uintptr_t FirstFitAllocator::dataEnd(MemoryBlockHeader* mbh) {
+    std::uintptr_t FirstFitAllocator::dataEnd(MemoryBlockHeader* mbh) {
         if(!mbh) return 0;
 
         return (mbh->magic == memoryBlockMagic) ? dataStart(mbh) + mbh->size : 0;
     }
 
-    uintptr_t FirstFitAllocator::initMemory(uintptr_t heapStartAddr, uintptr_t heapEndAddr) {
-        uintptr_t dataAddr = alignAddress(heapStartAddr + sizeof(MemoryBlockHeader));
-        uintptr_t headerAddr = dataAddr - sizeof(MemoryBlockHeader);
+    std::uintptr_t FirstFitAllocator::initMemory(std::uintptr_t heapStartAddr, std::uintptr_t heapEndAddr) {
+        std::uintptr_t dataAddr = alignAddress(heapStartAddr + sizeof(MemoryBlockHeader));
+        std::uintptr_t headerAddr = dataAddr - sizeof(MemoryBlockHeader);
 
         usableHeapSize = heapEndAddr - dataAddr;
 
@@ -147,11 +147,11 @@ namespace LLTools {
         return dataAddr;
     }
 
-    uint8_t* FirstFitAllocator::getData(MemoryBlockHeader* mbh) {
-        return reinterpret_cast<uint8_t*>(dataStart(mbh));
+    std::uint8_t* FirstFitAllocator::getData(MemoryBlockHeader* mbh) {
+        return reinterpret_cast<std::uint8_t*>(dataStart(mbh));
     }
 
-    MemoryBlockHeader* FirstFitAllocator::getHeader(uint8_t* ptr) {
+    MemoryBlockHeader* FirstFitAllocator::getHeader(std::uint8_t* ptr) {
         return reinterpret_cast<MemoryBlockHeader*>(ptr - sizeof(MemoryBlockHeader));
     }
 }
