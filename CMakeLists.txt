@@ -11,6 +11,8 @@ set(TARGET_COMPILE_FLAGS
     -Wall
     -Wextra
     -Wpedantic
+    -fanalyzer
+    -flto
     -ffreestanding
     -fno-exceptions
     -fno-rtti
@@ -23,6 +25,7 @@ set(TARGET_COMPILE_FLAGS
 )
 
 set(TARGET_LINK_FLAGS
+    -flto
     -no-pie
     -nostdlib
     -static
