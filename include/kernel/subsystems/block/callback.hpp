@@ -1,7 +1,7 @@
 #pragma once
 #include <kernel/subsystems/block/block.hpp>
 
-namespace Kernel::BlockSubsystem::Callback {
+namespace Kernel::BlockSubsystem {
     using CallbackHandler = void(*)(ResourceID);
 
     enum class CallbackType {
