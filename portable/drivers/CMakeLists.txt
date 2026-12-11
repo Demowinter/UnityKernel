@@ -1,7 +1,8 @@
 set(LIBDRI_SOURCES
-    cxx/ahci/ahci.cpp
-    cxx/blockdev/ramdisk.cpp
+    # cxx/ahci/ahci.cpp
+    # cxx/blockdev/ramdisk.cpp
     # cxx/fs/fat32.cpp
+    cxx/dummy.cpp
 )
 
 add_library(libdri STATIC ${LIBDRI_SOURCES})
