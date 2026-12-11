@@ -18,7 +18,7 @@ namespace Kernel::Filesystem {
         constexpr uint32_t ramdiskSectors = 4096;
         Driver::Blockdev::RamdiskDriver* ramdisk = nullptr;
         Driver::FS::Ext4Driver ext4;
-        BlockSubsystem::ResourceID ramdiskResource = -1ULL;
+        BlockSubsystem::ResourceID ramdiskResource = BlockSubsystem::invalidID;
         Backend backend = Backend::ext4Ram;
         Type preferred = Type::ext4;
         bool initialized = false;
@@ -85,7 +85,7 @@ namespace Kernel::Filesystem {
         }
 
         Status mountRamExt4() {
-            if (ramdisk == nullptr || ramdiskResource == -1ULL) {
+            if (ramdisk == nullptr || ramdiskResource == BlockSubsystem::invalidID) {
                 return Status::notReady;
             }
             // ext4.useDriver(ramdisk);
@@ -129,6 +129,8 @@ namespace Kernel::Filesystem {
         // initialized = ext4.format() == Driver::FS::Status::ok;
         // backend = Backend::ext4Ram;
         // return initialized;
+
+        return false;
     }
 
     Status mountSata(Type type, Driver::Blockdev::BlockdevDriver& device) {
