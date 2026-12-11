@@ -2,7 +2,7 @@
 #include <limits>
 #include <cstddef>
 #include <libstd/vector.hpp>
-#include <drivers/driver.hpp>
+#include <drivers/info.hpp>
 
 namespace Kernel::DriverSubsystem {
     using DriverID = std::size_t;
@@ -21,6 +21,4 @@ namespace Kernel::DriverSubsystem {
     bool isDriverLoaded(DriverID id);
 
     Driver::Info getDriverInfo(DriverID id);
-
-    // Driver::BaseDriver* getDriverInstance(DriverID id);
 }

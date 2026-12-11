@@ -3,9 +3,11 @@
 #include <libstd/vector.hpp>
 #include <libstd/map.hpp>
 #include <libstd/idreg.hpp>
-#include <drivers/driver.hpp>
+#include <drivers/info.hpp>
+#include <drivers/base.hpp>
 #include <drivers/loadlist.hpp>
 #include <kernel/subsystems/driver/driver.hpp>
+#include <kernel/subsystems/driver/cmd.hpp>
 
 namespace Kernel::DriverSubsystem {
     struct DriverEntry {
@@ -14,33 +16,14 @@ namespace Kernel::DriverSubsystem {
         Driver::BaseDriver* instance = nullptr;
     };
 
-    static DriverID nextID = 0;
-    static STDLib::Vector<DriverID> freeIDs;
-    static STDLib::IDRegistry<DriverID, invalidID> registry;
 
+    static STDLib::IDRegistry<DriverID, invalidID> registry;
     static STDLib::Map<DriverID, DriverEntry> drivers;
 
     constexpr uint8_t excludeNoneFlag = 0x01;
     constexpr uint8_t excludeLoadedFlag = 0x02;
     constexpr uint8_t excludeUnloadedFlag = 0x04;
-    
 
-    // DriverID allocDriverID() {
-    //     DriverID id = invalidID;
-
-    //     if (freeIDs.size()) {
-    //         id = freeIDs.back();
-    //         freeIDs.pop_back();
-    //     }
-
-    //     else if (nextID != invalidID) id = nextID++;
-
-    //     return id;
-    // }
-
-    // void freeDriverID(DriverID id) {
-    //     if (std::find(freeIDs.begin(), freeIDs.end(), id) == freeIDs.end()) freeIDs.push_back(id);
-    // }
 
     STDLib::Vector<DriverID> findDrivers(Driver::Category category, Driver::Type type, uint8_t excludeFlag) {
         STDLib::Vector<DriverID> drilist;
@@ -114,4 +97,21 @@ namespace Kernel::DriverSubsystem {
     }
     
     //----------------------API----------------------
+
+    //------------------Command-API------------------
+
+    CommandStatus executeCommand(DriverID id, Command& command) {
+        return drivers.at(id).instance->executeCommand(command);
+    }
+
+    CommandStatus executeCommand(DriverID id, std::uint32_t command, void* payload, std::size_t size) {
+        Command cmd{};
+        cmd.command = command;
+        cmd.payloadSize = size;
+        cmd.payload = payload;
+
+        return executeCommand(id, cmd);
+    }
+
+    //------------------Command-API------------------
 }
