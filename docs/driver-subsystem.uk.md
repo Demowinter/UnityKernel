@@ -1,710 +1,822 @@
-# DriverSubsystem та архітектура драйверів UnityKernel
+# DriverSubsystem та командна архітектура драйверів UnityKernel
 
-Цей документ описує поточну архітектуру драйверів UnityKernel та її взаємодію з ресурсами. Основні файли:
+**Документація за гілкою `testing` та узгодженою архітектурою --- 11
+грудня 2026 року**
 
-- `include/kernel/subsystems/driver.hpp` і `portable/kernel/cxx/driver.cpp` — керування життєвим циклом драйверів;
-- `include/drivers/driver.hpp` і `include/drivers/loadlist.hpp` — базовий інтерфейс та список драйверів;
-- `include/kernel/subsystems/resource.hpp` і `portable/kernel/cxx/resource.cpp` — реєстр метаданих ресурсів;
-- `include/drivers/blockdev.hpp` і `include/drivers/blockdev/ramdisk.hpp` — інтерфейс блокових пристроїв та RAM-диск.
+> Цей документ описує поточний стан коду в гілці `testing` та цільову
+> архітектуру, узгоджену під час обговорення. Реалізовані можливості й
+> заплановані елементи розмежовано окремо.
 
-`DriverSubsystem` керує драйверами та їхніми залежностями. `ResourceSubsystem` окремо реєструє ресурси, які драйвери створюють або обслуговують. Ці підсистеми мають різні ролі.
+## 1. Загальна концепція
 
-## 1. Основна ідея
+`DriverSubsystem` --- центральна підсистема ядра, яка керує екземплярами
+драйверів, їхнім життєвим циклом та виконанням команд.
 
-Усі драйвери є похідними класами від `Driver::BaseDriver`.
+Основний принцип архітектури --- **ізоляція екземплярів драйверів від
+інших підсистем**.
 
-`DriverSubsystem` є центральним менеджером драйверів:
+Жодна спеціалізована підсистема не отримує прямого доступу до об'єкта
+драйвера. Натомість для взаємодії використовується універсальний
+командний механізм `DriverSubsystem`.
 
-- знає список доступних драйверів;
-- завантажує конкретний драйвер за категорією й типом;
-- рекурсивно підтягує його залежності;
-- перевіряє, чи конкретний драйвер реально може задовольнити залежність;
-- прив'язує віртуальний драйвер до реального пристрою/драйвера;
-- відповідає за життєвий цикл цих об'єктів.
+Драйвери, зі свого боку, можуть викликати функції API інших підсистем,
+щоб отримувати необхідну функціональність.
 
-У цьому підході:
+Уся взаємодія між драйверами та підсистемами зводиться до двох
+напрямків:
 
-- базовий клас описує спільний інтерфейс драйвера;
-- драйвер відповідає за обслуговування ресурсів; керування фізичним обладнанням — лише один із можливих способів цього;
-- один екземпляр драйвера може обслуговувати кілька ресурсів;
-- ресурс може бути створений одним драйвером, а обслуговуватися іншим;
-- спеціалізовані інтерфейси, як-от block-device API, визначають операції, доступні для конкретної категорії ресурсів;
-- `DriverSubsystem` управляє драйверами, а `ResourceSubsystem` — метаданими ресурсів.
+1.  Підсистема надсилає команду драйверу через `DriverSubsystem`.
+2.  Драйвер викликає функції API підсистеми.
 
----
+## 2. Архітектурна схема
 
-## 2. Архітектурна карта
+``` text
+SUBSYSTEM -> DRIVER
 
-Найпростіша схема системи така:
+BlockSubsystem
+      |
+      | Command + Payload
+      v
+DriverSubsystem
+      |
+      | DriverID + Command
+      v
+BaseDriver
+      |
+      v
+Concrete Driver
 
-```text
-+---------------------------+
-| Kernel::DriverSubsystem   |
-| - initialize()            |
-| - loadDriver()            |
-| - unloadDriver()          |
-| - getLoadedDrivers()      |
-| - isDriverLoaded()        |
-+------------+--------------+
-             |
-             v
-+---------------------------+
-| Driver::BaseDriver         |
-| + initialize()            |
-| + finalize()              |
-| + dependencies()          |
-| + canSatisfy()            |
-| + useDriver()             |
-+------------+--------------+
-             |
-    +--------+--------+
-    |                 |
-    v                 v
-BlockdevDriver    FSDriver
-    |                 |
-    v                 v
-RamdiskDriver    FAT32Driver
+
+DRIVER -> SUBSYSTEM
+
+Concrete Driver
+      |
+      | Subsystem API call
+      v
+USBSubsystem
+      |
+      v
+Subsystem implementation
 ```
 
-Ця схема показує ключову ідею: файлова система не працює напряму з апаратурою, а через блоковий шар і логіку підбору відповідного драйвера.
+Підсистеми не залежать від конкретних класів драйверів, а драйвери не
+повинні знати про реалізацію інших драйверів.
 
----
+## 3. DriverSubsystem
 
-## 3. Типи, категорії та метадані драйвера
+### 3.1. Призначення
 
-Основний опис типів знаходиться в `include/drivers/api.hpp`.
+`DriverSubsystem` відповідає за:
 
-```cpp
-namespace Driver {
-    enum class Category {
-        BUS,
-        BLK,
-        FS
-    };
+-   реєстрацію доступних драйверів;
+-   зберігання екземплярів драйверів;
+-   призначення ідентифікаторів `DriverID`;
+-   завантаження та вивантаження драйверів;
+-   ініціалізацію та завершення роботи драйверів;
+-   пошук драйверів за категорією та типом;
+-   диспетчеризацію команд.
 
-    enum class Type {
-        ANY,
-        PCI,
-        USB,
-        PS2,
-        RAMDISK,
-        FAT32
-    };
+Екземпляри драйверів зберігаються виключно всередині `DriverSubsystem`.
+Інші компоненти ядра працюють із драйверами через `DriverID`, а не через
+вказівники на об'єкти.
 
-    struct Info {
-        Category category;
-        Type type;
-    };
+### 3.2. Ідентифікатор драйвера
+
+У поточній реалізації:
+
+``` cpp
+namespace Kernel::DriverSubsystem {
+    using DriverID = std::size_t;
+
+    constexpr DriverID invalidID = std::numeric_limits<DriverID>::max();
 }
 ```
 
-### 3.1. Category
+`DriverID` є ідентифікатором конкретного зареєстрованого драйвера. Він
+використовується для завантаження та вивантаження, отримання інформації
+про драйвер, перевірки стану й передавання команд.
 
-`Category` описує рівень абстракції або клас пристрою:
+Ідентифікатор не є вказівником на об'єкт драйвера і не повинен
+використовуватися для прямого доступу до нього.
 
-- `BUS` — шини й інші комунікаційні шари;
-- `BLK` — block devices, тобто пристрої, що читають/пишуть блоки даних;
-- `FS` — файлові системи, які працюють поверх block-інтерфейсу.
+### 3.3. Реєстр драйверів
 
-### 3.2. Type
+Поточна реалізація використовує:
 
-`Type` є більш точним типом драйвера. Наприклад:
-
-- `RAMDISK` — драйвер RAM-диска;
-- `FAT32` — файловий драйвер FAT32;
-- `PCI`, `USB`, `PS2` — апаратні шляхи доступу.
-
-### 3.3. Info
-
-`Info` служить для опису залежності. Наприклад, якщо файловій системі потрібен будь-який блоковий пристрій, можна сформувати залежність:
-
-```cpp
-{{Category::BLK}}
-```
-
-Тут `type` не вказаний, тому для залежності використовується `Type::ANY` за замовчуванням через агрегатну ініціалізацію. Це означає: «потрібен будь-який блоковий драйвер, незалежно від конкретного підтипу».
-
----
-
-## 4. Базовий інтерфейс `BaseDriver`
-
-Клас `BaseDriver` знаходиться в тому ж файлі `include/drivers/api.hpp`.
-
-```cpp
-class BaseDriver {
-public:
-    BaseDriver(Category driCategory, Type driType)
-        : driverInfo{driCategory, driType} {}
-
-    virtual ~BaseDriver() = default;
-
-    virtual bool initialize() = 0;
-    virtual void finalize() = 0;
-
-    virtual bool canSatisfy(BaseDriver* driver) { return false; };
-    virtual void useDriver(BaseDriver* driver) {};
-
-    virtual STDLib::Vector<Info> dependencies() const { return {}; }
-
-    Category category() const { return driverInfo.category; }
-    Type type() const { return driverInfo.type; }
-
-protected:
-    Info driverInfo;
+``` cpp
+struct DriverEntry {
+    bool loaded = false;
+    Driver::BaseDriver* instance = nullptr;
 };
+
+static STDLib::IDRegistry<DriverID, invalidID> registry;
+static STDLib::Map<DriverID, DriverEntry> drivers;
 ```
 
-### 4.1. Життєвий цикл
+`DriverEntry` зберігає стан драйвера та вказівник на його екземпляр.
+`DriverSubsystem` є власником цих екземплярів.
 
-Кожен драйвер має явно визначені точки життєвого циклу:
+Реєстр розділяє два поняття:
 
-- `initialize()` — запуск драйвера й підготовка до використання;
-- `finalize()` — зупинка й звільнення ресурсів;
-- деструктор `~BaseDriver()` — остаточне очищення об'єкта.
+-   **зареєстрований драйвер** --- драйвер, доступний системі;
+-   **завантажений драйвер** --- драйвер, який пройшов ініціалізацію та
+    перебуває в активному стані.
 
-Це важливо, оскільки ядро хоче мати суворий контроль над станом драйверів і не залишати напівінстанційовані об'єкти живими.
+### 3.4. Публічний API
 
-### 4.2. Залежності
+У `include/kernel/subsystems/driver/driver.hpp` оголошено:
 
-`dependencies()` повертає список `Info` — структур, які описують, яких інших драйверів потребує поточний драйвер.
-
-Наприклад, у `FSDriver`:
-
-```cpp
-virtual STDLib::Vector<Info> dependencies() const override {
-    return {{Category::BLK}};
-}
-```
-
-Тобто будь-яка файлово-системна реалізація потребує `Category::BLK` як базовий шар для роботи з даними.
-
-### 4.3. `canSatisfy()`
-
-Це, мабуть, найважливіша частина архітектури.
-
-`BaseDriver::canSatisfy()` за замовчуванням повертає `false`. Це означає, що стандартна поведінка — не приймати жодну залежність без явного підтвердження.
-
-Задум: реальний драйвер, який не є віртуальним, повинен реалізувати `canSatisfy()` так, щоб перевірити глибоко й об'єктивно, чи наданий драйвер дійсно підходить цьому залежному драйверу.
-
-Наприклад, для файлової системи перевірка може включати:
-
-- чи це саме block device;
-- чи розмір сектора відповідає очікуваному;
-- чи пристрій має достатній обсяг;
-- чи в ньому є сигнатура файлової системи або допустимий суперблок;
-- чи це конкретний тип носія, який відповідає своїй реалізації.
-
-### 4.4. `useDriver()`
-
-`useDriver()` — це точка зв'язування. Після того, як система знайшла відповідний драйвер-залежність, вона передає його поточному драйверу.
-
-Наприклад, `FSDriver` реалізує:
-
-```cpp
-virtual void useDriver(BaseDriver* driver) override {
-    this->driver = static_cast<Blockdev::BlockdevDriver*>(driver);
-}
-```
-
-Це означає: файловий драйвер не тримає загальний механізм доступу, а конкретно зберігає покажчик на блоковий пристрій, поверх якого він буде працювати.
-
----
-
-## 5. Віртуальні драйвери
-
-У цій системі віртуальний драйвер — це не «порожній абстрактний клас», а драйвер, який надає інтерфейс поверх іншого драйвера.
-
-Приклад: `Driver::FS::FSDriver`.
-
-```cpp
-class FSDriver : public BaseDriver {
-public:
-    FSDriver(Type driType) : BaseDriver{Category::FS, driType} {}
-
-    virtual bool canSatisfy(BaseDriver* driver) override { return true; };
-    virtual void useDriver(BaseDriver* driver) override {
-        this->driver = static_cast<Blockdev::BlockdevDriver*>(driver);
-    };
-
-    virtual STDLib::Vector<Info> dependencies() const override {
-        return {{Category::BLK}};
-    }
-
-protected:
-    Blockdev::BlockdevDriver* driver;
-};
-```
-
-### Чому це віртуальний драйвер?
-
-Тому що він не представляє апаратний пристрій як такий, а дає логічний шар поверх блочного пристрою.
-
-Він:
-
-- живе у категорії `FS`;
-- потребує блоковий пристрій як залежність;
-- прив'язує `driver` до фактичного пристрою;
-- пропонує вищий рівень абстракції: директорії, файли, FAT-структури, читання/запис тощо.
-
-Це дуже схоже на типову модель операційної системи:
-
-- нижній рівень: block device;
-- верхній рівень: логічний файловий шар.
-
----
-
-## 6. Блоковий шар
-
-Поточний інтерфейс оголошено в `include/drivers/blockdev.hpp`.
-
-```cpp
-namespace Driver::Blockdev {
-    constexpr uint32_t sectorSize = 512;
-
-    class BlockdevDriver : public BaseDriver {
-    public:
-        BlockdevDriver(Type driType) : BaseDriver{Category::BLK, driType} {}
-
-        virtual void resize(Kernel::ResourceSubsystem::ResourceID resid,
-                            uint32_t sectors) {}
-
-        virtual bool read(Kernel::ResourceSubsystem::ResourceID resid,
-                          uint32_t lba, void* buffer,
-                          uint32_t count = 1) const = 0;
-
-        virtual bool write(Kernel::ResourceSubsystem::ResourceID resid,
-                           uint32_t lba, const void* buffer,
-                           uint32_t count = 1) = 0;
-
-        virtual uint32_t sectors(
-            Kernel::ResourceSubsystem::ResourceID resid) const = 0;
-    };
-}
-```
-
-### Основні властивості
-
-- операції адресують конкретний ресурс через `ResourceID resid`;
-- `lba` задає початковий логічний блок, а `count` — кількість секторів;
-- `sectorSize` наразі дорівнює 512 байтам;
-- `sectors(resid)` повертає кількість секторів саме вибраного ресурсу;
-- `resize(resid, sectors)` є необов'язковою операцією для драйверів, що підтримують зміну розміру.
-
-Це спеціалізований інтерфейс для блокових ресурсів, а не універсальний API для всіх типів ресурсів. Файли, сокети, канали та інші ресурси можуть мати інші набори операцій.
-
----
-
-## 6.1. ResourceSubsystem і життєвий цикл ресурсів
-
-Реєстр ресурсів оголошено в `include/kernel/subsystems/resource.hpp` та реалізовано в `portable/kernel/cxx/resource.cpp`.
-
-`ResourceSubsystem` зберігає **метадані** ресурсу, а не реалізує його поведінку та не володіє його внутрішнім сховищем. До метаданих належать:
-
-- `ResourceID id` — ідентифікатор ресурсу;
-- `ResourceType type` — тип ресурсу;
-- `capabilities` — бітова маска можливостей;
-- `creator` — драйвер, який створив ресурс;
-- `maintaner` — драйвер, відповідальний за його обслуговування.
-
-У поточному коді поле й методи мають написання `maintaner`; це фактичне ім'я API, хоча надалі його можна виправити на `maintainer`.
-
-Основні операції:
-
-- `registerResource(info)` реєструє метадані та повертає призначений `ResourceID`;
-- `unregisterResource(id)` вилучає запис із реєстру;
-- `getResourceList()` повертає список зареєстрованих ID;
-- `getType()` і `getCapabilities()` читають метадані;
-- `getCreator()` і `getMaintaner()` повертають відповідні покажчики драйверів;
-- `changeMaintaner()` змінює драйвер, відповідальний за обслуговування.
-
-### ResourceID — не Driver ID
-
-`ResourceID` ідентифікує конкретний ресурс, а не драйвер. Один драйвер може мати багато різних `ResourceID`, і не слід вважати, що ID ресурсу дорівнює номеру або індексу драйвера.
-
-`ResourceID` має тип `uint32_t`; `invalidID` зарезервовано як маркер недійсного ID. ID потрібно отримувати з результату `registerResource()`, а не вгадувати чи жорстко задавати в коді.
-
-Реєстр може повторно використати ID після `unregisterResource()`. Тому після зняття ресурсу з реєстрації старий ID не можна надалі використовувати: за повторного використання він може вказувати вже на інший ресурс. Захист від застарілих посилань, наприклад через generation counter, є окремим питанням подальшого розвитку.
-
-Вилучення запису з реєстру саме по собі не звільняє ресурсні дані. Драйвер, який володіє внутрішнім станом ресурсу, відповідає за його очищення та узгоджене зняття ресурсу з реєстрації.
-
----
-
-## 7. Конкретні драйвери
-
-### 7.1. `RamdiskDriver`
-
-Файли: `include/drivers/blockdev/ramdisk.hpp` та `portable/drivers/cxx/blockdev/ramdisk.cpp`.
-
-RAM-драйвер зберігає ресурси в контейнері, індексованому за `ResourceID`:
-
-```cpp
-STDLib::Map<Kernel::ResourceSubsystem::ResourceID,
-            STDLib::Vector<uint8_t>> resources;
-```
-
-Під час ініціалізації драйвер реєструє ресурс через `ResourceSubsystem::registerResource()` і використовує повернений ID як ключ для відповідного буфера. Операції `read`, `write`, `resize` і `sectors` отримують ID, щоб вибрати потрібний RAM-диск.
-
-Це дає змогу одному екземпляру `RamdiskDriver` обслуговувати кілька RAM-дисків. `finalize()` знімає з реєстрації ресурси, зареєстровані драйвером; керування їхнім внутрішнім станом залишається відповідальністю самого драйвера.
-
-### 7.2. `FAT32Driver`
-
-Файл: `include/drivers/fs/fat32.hpp`
-
-```cpp
-class FAT32Driver : public FSDriver {
-public:
-    FAT32Driver() : FSDriver{Type::FAT32} {};
-
-    bool initialize() override;
-    void finalize() override;
-
-    std::string_view cwd() override;
-
-    Status changeDirectory(std::string_view path) override;
-    Status listDirectory(std::string_view path, ListCallback callback, void* context) override;
-
-    Status readFile(std::string_view path, ChunkCallback callback, void* context) override;
-    Status writeFile(std::string_view path, std::string_view data, bool append) override;
-
-    Status createFile(std::string_view path) override;
-    Status createDirectory(std::string_view path) override;
-
-    Status remove(std::string_view path) override;
-
-    Status stat(std::string_view path, EntryInfo& info) override;
-
-    Status format() override;
-
-private:
-    bool mounted = false;
-    uint32_t cwdCluster = FAT32::rootCluster;
-    STDLib::String cwdPath;
-};
-```
-
-`FAT32Driver` показує, як вузька, конкретна реалізація піднімається над загальною абстракцією.
-
-Він:
-
-- є драйвером категорії `FS`;
-- прив'язаний до `Blockdev::BlockdevDriver` через `FSDriver::driver`;
-- реалізує логіку FAT32: директорії, файли, форматування, статуси, робота з current working directory.
-
-Тобто `FAT32Driver` не знає, чи саме це RAM-диск, ATA, або інший block-носій. Він працює через абстракцію `BlockdevDriver` і лише вимагає, що драйвер дійсно може бути його залежністю.
-
----
-
-## 8. DriverSubsystem: завантаження й ініціалізація
-
-Файл `include/kernel/subsystems/driver.hpp` оголошує API підсистеми:
-
-```cpp
+``` cpp
 namespace Kernel::DriverSubsystem {
     void initialize();
     void finalize();
 
-    Driver::BaseDriver* loadDriver(Driver::Category category, Driver::Type type);
-    void unloadDriver(Driver::BaseDriver* driver);
+    bool loadDriver(DriverID id);
+    void unloadDriver(DriverID id);
 
-    const STDLib::Vector<Driver::BaseDriver*> getLoadedDrivers();
-    const STDLib::Vector<Driver::BaseDriver*> getLoadedDrivers(Driver::Category category, Driver::Type type);
+    STDLib::Vector<DriverID> getDrivers(Driver::Category category = Driver::Category::Any, Driver::Type type = Driver::Type::Any);
+    STDLib::Vector<DriverID> getLoadedDrivers(Driver::Category category = Driver::Category::Any, Driver::Type type = Driver::Type::Any);
 
-    bool isDriverLoaded(Driver::BaseDriver* driver);
+    bool isDriverLoaded(DriverID id);
+
+    Driver::Info getDriverInfo(DriverID id);
 }
 ```
 
-### 8.1. Реєстр драйверів
+`getDrivers()` повертає зареєстровані драйвери, а `getLoadedDrivers()`
+--- лише завантажені. Категорія та тип використовуються для фільтрації
+результатів.
 
-У `portable/kernel/cxx/driver.cpp` є два вектори:
+## 4. Базовий інтерфейс драйвера
 
-```cpp
-static STDLib::Vector<Driver::BaseDriver*> drivers;
-static STDLib::Vector<Driver::BaseDriver*> loadedDrivers;
-```
+Файл: `include/drivers/base.hpp`.
 
-Це дуже важливо:
+Усі драйвери успадковуються від `Driver::BaseDriver`.
 
-- `drivers` — список усіх зареєстрованих драйверів;
-- `loadedDrivers` — список тих, які зараз активні в системі.
+Поточна реалізація:
 
-Ця модель дозволяє відокремити «можливі драйвери» від «активно завантажених драйверів».
+``` cpp
+namespace Driver {
+    class BaseDriver {
+    public:
+        BaseDriver(Category driCategory, Type driType) : driverInfo{driCategory, driType} {}
 
-### 8.2. Початкова ініціалізація
+        virtual ~BaseDriver() = default;
 
-```cpp
-void initialize() {
-    drivers = Driver::loadDriverList();
-}
-```
+        virtual bool initialize() = 0;
+        virtual void finalize() = 0;
 
-Тобто підсистема просто заповнює реєстр тим, що повертає `Driver::loadDriverList()`.
-
-### 8.3. Завершення
-
-```cpp
-void finalize() {
-    for (auto driver : drivers) delete driver;
-    drivers.clear();
-}
-```
-
-Це означає, що підсистема є єдиним власником об'єктів драйверів і відповідає за останнє знищення.
-
----
-
-## 9. Розв'язання залежностей
-
-Розв'язання залежностей — центр логіки підсистеми. Воно реалізоване в `portable/kernel/cxx/driver.cpp`.
-
-### 9.1. Пошук драйвера
-
-```cpp
-Driver::BaseDriver* findDriver(
-    Driver::Category category,
-    Driver::Type type,
-    uint8_t excludeFlag,
-    const STDLib::Vector<Driver::BaseDriver*>& excludeList = {}
-)
-```
-
-Функція знаходить драйвер, який:
-
-- належить до потрібної категорії;
-- має потрібний тип або `ANY`;
-- не потрапляє в список виключень;
-- відповідає критеріям завантаженості/невантаженості.
-
-Флаги `excludeLoadedFlag` і `excludeUnloadedFlag` дають можливість відфільтровувати уже завантажені або ще не завантажені драйвери.
-
-### 9.2. Пошук набору драйверів
-
-```cpp
-STDLib::Vector<Driver::BaseDriver*> findDrivers(...)
-```
-
-Ця функція складає список усіх відповідних кандидатів; при цьому вона повторює пошук, додаючи знайдені драйвери до `excludeList` і продовжуючи пошук наступного елемента.
-
-### 9.3. Рекурсивне завантаження
-
-Найважливішою частиною є:
-
-```cpp
-bool loadInitDriver(Driver::BaseDriver* driver) {
-    if (!driver) return false;
-
-    loadedDrivers.push_back(driver);
-
-    for (const auto& dep : driver->dependencies()) {
-        auto depDrivers = findDrivers(dep.category, dep.type, excludeNoneFlag);
-
-        for (auto depDri : depDrivers) {
-            if (driver->canSatisfy(depDri) && !isDriverLoaded(depDri))
-                if (!loadInitDriver(depDri)) continue;
-
-            driver->useDriver(depDri);
+        virtual Kernel::DriverSubsystem::CommandStatus executeCommand(Kernel::DriverSubsystem::Command& command) {
+            return Kernel::DriverSubsystem::CommandStatus::Unsupported;
         }
-    }
 
-    return driver->initialize();
+        Info info() const {
+            return driverInfo;
+        }
+
+    protected:
+        Info driverInfo;
+        Kernel::DriverSubsystem::DriverID driver;
+    };
 }
 ```
 
-Це дає такі кроки:
+### 4.1. Життєвий цикл
 
-1. Драйвер додається до `loadedDrivers`.
-2. Для кожної залежності треба знайти всі можливі кандидати.
-3. Для кожного кандидата перевіряється `canSatisfy()`.
-4. Якщо кандидат не завантажений, він рекурсивно завантажується.
-5. Після цього викликається `useDriver()`, тобто залежність фіксується у фреймі активного драйвера.
-6. Після того, як усі залежності відпрацювали, викликається `initialize()` поточного драйвера.
+Кожен драйвер повинен реалізувати два методи:
 
-Це не просто «пошук по назвах», а справжня рекурсивна іерархія побудови драйверного стеку.
+  Метод            Призначення
+  ---------------- ------------------------------------------------
+  `initialize()`   Ініціалізація драйвера та підготовка до роботи
+  `finalize()`     Завершення роботи та звільнення ресурсів
 
----
+`DriverSubsystem` викликає ці методи під час завантаження та
+вивантаження.
 
-## 10. Реальний сценарій зв'язування залежностей
+### 4.2. Виконання команд
 
-Розглянемо сценарій:
+`executeCommand()` є універсальною точкою входу для команд, що надходять
+від `DriverSubsystem`.
 
-```cpp
-Kernel::DriverSubsystem::loadDriver(Driver::Category::FS, Driver::Type::FAT32);
+Драйвер може перевизначити цей метод і реалізувати власну обробку
+команд. Якщо команда не підтримується, драйвер може повернути
+`CommandStatus::Unsupported`.
+
+Базовий клас не повинен знати про команди конкретних підсистем або
+конкретних драйверів.
+
+## 5. Командний протокол
+
+Файл: `include/kernel/subsystems/driver/cmd.hpp`.
+
+Командний протокол визначає механізм передавання команд між
+`DriverSubsystem` та драйвером. Він є частиною `DriverSubsystem` і не
+залежить від спеціалізованих підсистем.
+
+### 5.1. Структура команди
+
+Поточна реалізація:
+
+``` cpp
+namespace Kernel::DriverSubsystem {
+    enum class CommandStatus {
+        Success,
+        Fail,
+        Unsupported
+    };
+
+    struct Command {
+        std::uint32_t command;
+        std::size_t payloadSize;
+        void* payload;
+    };
+}
 ```
 
-### Крок 1: пошук кандидата
+  Поле            Призначення
+  --------------- --------------------------------
+  `command`       Ідентифікатор команди
+  `payloadSize`   Розмір переданих даних
+  `payload`       Вказівник на аргументи команди
 
-`findDriver(Category::FS, Type::FAT32, ...)` знаходить `FAT32Driver` у реєстрі.
+`payload` є універсальним контейнером даних. Його конкретна структура
+визначається контрактом, якому відповідає команда.
 
-### Крок 2: розв'язання залежностей
+### 5.2. Статуси виконання
 
-`FAT32Driver::dependencies()` повертає:
+`CommandStatus` визначає результат виконання:
 
-```cpp
-{{Category::BLK}}
+-   `Success` --- команда успішно виконана;
+-   `Fail` --- виконання завершилося помилкою;
+-   `Unsupported` --- драйвер не підтримує відповідну команду.
+
+Важливо розрізняти успішне виконання операції та повноту виконання
+запиту. Наприклад, часткове читання може бути успішним результатом.
+
+### 5.3. Передавання команд
+
+`DriverSubsystem` надає варіанти `executeCommand()`:
+
+``` cpp
+CommandStatus executeCommand(DriverID id, Command& command);
+CommandStatus executeCommand(DriverID id, std::uint32_t command, void* payload, std::size_t size);
 ```
 
-Тобто підсистема шукає всі блочні драйвери: наприклад, `RamdiskDriver`.
+Також є шаблонні перевантаження:
 
-### Крок 3: перевірка відповідності
+``` cpp
+template<typename Cmd = std::uint32_t>
+CommandStatus executeCommand(DriverID id, Cmd command);
 
-Для кожного кандидата викликається:
-
-```cpp
-driver->canSatisfy(depDri)
+template<typename Payload, typename Cmd = std::uint32_t>
+CommandStatus executeCommand(DriverID id, Cmd command, Payload& payload);
 ```
 
-Для `FAT32Driver`, якщо це працює як файловий шар, він має перевірити:
+Друге шаблонне перевантаження дозволяє передавати типізовані структури
+без ручного створення універсального `Command`.
 
-- це справді block device;
-- дані об'єкта є достатньо придатними для FAT32;
-- пристрій має підтримку читання/запису секторів;
-- при необхідності перевірити сигнатуру файлової системи або логічний формат.
+Наприклад:
 
-### Крок 4: прив'язка
+``` cpp
+IOCommand cmd{};
 
-Після того, як вибрано вузол, викликається:
-
-```cpp
-driver->useDriver(depDri)
+DriverSubsystem::executeCommand(driverID,BlockSubsystem::Command::ReadDevice, cmd);
 ```
 
-`FSDriver::useDriver()` зберігає вказівник на блоковий пристрій, який стане базовою платформою для файлової системи.
+Шаблонне перевантаження формує універсальний контейнер автоматично:
 
-### Крок 5: ініціалізація
+-   перетворює ідентифікатор команди на `uint32_t`;
+-   визначає розмір payload через `sizeof`;
+-   передає адресу структури.
 
-Після того, як вся залежність зібрана, викликається:
+Отже, `void*` залишається деталлю механізму диспетчеризації, а код
+спеціалізованих підсистем може залишатися типізованим.
 
-```cpp
-FAT32Driver::initialize()
+## 6. Розширення командного інтерфейсу
+
+Архітектура передбачає три рівні командних контрактів.
+
+### 6.1. Базовий контракт
+
+Базовий командний протокол (`DriverSubsystem::Command`) забезпечує
+спільний механізм передавання команд усім драйверам. Він не визначає
+семантику конкретних операцій.
+
+### 6.2. Контракт спеціалізованої підсистеми
+
+Підсистеми визначають власні команди та структури аргументів.
+
+Наприклад, `BlockSubsystem` визначає:
+
+``` cpp
+namespace Kernel::BlockSubsystem {
+    enum class Command : std::uint32_t {
+        CreateDevice,
+        RemoveDevice,
+        ResizeDevice,
+        ReadDevice,
+        WriteDevice
+    };
+}
 ```
 
-Це дає потужну модель: драйвери не просто «створюються», а «збираються в робочий стек».
+А також структури:
 
----
+``` cpp
+struct ResizeCommand {
+    ResourceID resid;
+    std::size_t size;
+};
 
-## 11. Власність і життєвий цикл об'єктів
+struct IOCommand {
+    ResourceID resid;
+    std::size_t lba;
+    std::size_t size;
+    std::uint8_t* buffer;
+};
+```
 
-Основна ідея системи полягає в тому, що `DriverSubsystem` є єдиним власником драйверів.
+Ці типи належать `BlockSubsystem`, оскільки саме вона визначає семантику
+операцій із блоковими пристроями.
 
-- `Driver::loadDriverList()` створює всі драйвери через `new`.
-- `DriverSubsystem::initialize()` зберігає їх у реєстрі.
-- `loadDriver()` завантажує конкретні об'єкти й додає їх до `loadedDrivers`.
-- `finalize()` проходиться по реєстру й видаляє кожен драйвер.
-- `unloadDriver()` знімає конкретний драйвер з активного списку й викликає `finalize()` на ньому.
+Драйвер, який обслуговує `BlockSubsystem`, повинен розуміти її командний
+контракт.
 
-У цьому сенсі підсистема повністю контролює планування, оголошення, порядок ініціалізації та очищення ресурсів.
+### 6.3. Специфічний API драйвера
 
----
+Кожен драйвер може надавати власний специфічний API поверх базового
+командного протоколу.
+
+Такий API може визначати:
+
+-   власні ідентифікатори команд;
+-   власні структури payload;
+-   власні результати виконання;
+-   додаткові операції, специфічні для конкретної реалізації.
+
+Наприклад, `AHCIDriver` може надавати команди для отримання інформації
+про SATA-порти або керування специфічними можливостями контролера.
+
+Це не замінює контракт підсистеми, а розширює функціональність драйвера.
+
+Для незалежного драйвера власний API може бути основним інтерфейсом його
+функціональності.
+
+## 7. Два типи драйверів
+
+### 7.1. Драйвери, підпорядковані підсистемам
+
+Такий драйвер реалізує контракт однієї спеціалізованої підсистеми.
+
+Підпорядкування означає, що саме ця підсистема використовує його як
+реалізацію певної функціональності. Водночас драйвер може
+використовувати API інших підсистем.
+
+Приклад --- `UMSDriver` (USB Mass Storage):
+
+-   підпорядковується `BlockSubsystem`;
+-   реалізує операції читання та запису блокових пристроїв;
+-   використовує `USBSubsystem` для взаємодії з USB-пристроями.
+
+``` text
+BlockSubsystem
+      |
+      | Commands
+      v
+   UMSDriver
+      |
+      | API calls
+      v
+  USBSubsystem
+```
+
+Підсистема, якій підпорядковується драйвер, не обов'язково є єдиною
+підсистемою, з якою він взаємодіє.
+
+### 7.2. Незалежні драйвери
+
+Незалежні драйвери не підпорядковуються спеціалізованим підсистемам.
+
+Вони використовують базовий командний протокол та власний API. Такий
+підхід дозволяє створювати драйвери, функціональність яких не вписується
+в жоден із наявних спеціалізованих контрактів.
+
+Незалежність не означає відсутність взаємодії з ядром: такі драйвери все
+одно належать `DriverSubsystem` і можуть використовувати API інших
+підсистем.
+
+## 8. Взаємодія драйверів із підсистемами
+
+Другий напрямок взаємодії --- виклик драйвером функцій, які надають
+підсистеми.
+
+Це звичайне використання API ядра, а не передавання команд через
+`DriverSubsystem`.
+
+Наприклад, `UMSDriver` використовує `USBSubsystem` для:
+
+-   надсилання USB-запитів;
+-   отримання інформації про USB-пристрій;
+-   виконання операцій із USB-інтерфейсами;
+-   взаємодії з USB-контролером через відповідну абстракцію.
+
+При цьому `USBSubsystem` не повинна отримувати доступ до екземпляра
+`UMSDriver`.
+
+Цей напрямок взаємодії також використовується для реєстрації ресурсів.
+
+## 9. Реєстрація ресурсів у спеціалізованих підсистемах
+
+Кожна спеціалізована підсистема самостійно керує власними ресурсами.
+
+Це замінює попередню модель централізованого `ResourceSubsystem`, який
+мав зберігати універсальний реєстр ресурсів різних типів.
+
+Наприклад, `BlockSubsystem` має власний реєстр блокових пристроїв.
+
+### 9.1. Реєстрація блокового пристрою
+
+У `include/kernel/subsystems/block/mgmt.hpp` оголошено:
+
+``` cpp
+namespace Kernel::BlockSubsystem {
+    ResourceID addBlockDevice(DriverSubsystem::DriverID driver);
+
+    void removeBlockDevice(ResourceID id);
+}
+```
+
+Драйвер викликає `addBlockDevice()`, коли створює або ініціалізує новий
+блоковий пристрій.
+
+Підсистема самостійно:
+
+1.  Виділяє `ResourceID`.
+2.  Створює запис пристрою.
+3.  Зберігає `DriverID` драйвера, який його обслуговує.
+4.  Повідомляє зареєстровані callback-функції про появу пристрою.
+
+### 9.2. Відповідність пристрою та драйвера
+
+Поточна реалізація використовує:
+
+``` cpp
+struct BlockDeviceEntry {
+    DriverSubsystem::DriverID driver;
+};
+```
+
+Підсистема зберігає відношення:
+
+``` text
+ResourceID -> DriverID
+```
+
+Це дозволяє одному екземпляру драйвера обслуговувати декілька пристроїв.
+
+Наприклад:
+
+``` text
+       RamdiskDriver (DriverID: 2)
+                    |
+          +---------+---------+
+          |         |         |
+          v         v         v
+       Device 1  Device 2  Device 3
+        ID: 0     ID: 1     ID: 2
+```
+
+### 9.3. Callback-функції
+
+`BlockSubsystem` також надає механізм повідомлення про появу та
+видалення пристроїв.
+
+Поточний API:
+
+``` cpp
+using CallbackHandler = void(*)(ResourceID);
+
+enum class CallbackType {
+    AddBlockDevice,
+    RemoveBlockDevice
+};
+
+void setCallback(CallbackHandler handler, CallbackType type);
+
+void clearCallback(CallbackHandler handler, CallbackType type);
+```
+
+Це дозволяє іншим компонентам ядра реагувати на зміни списку блокових
+пристроїв, не отримуючи доступу до екземплярів драйверів.
+
+## 10. Приклад роботи: BlockSubsystem
+
+`BlockSubsystem` демонструє, як спеціалізована підсистема використовує
+командний інтерфейс.
+
+### 10.1. Читання блокового пристрою
+
+Приклад реалізації:
+
+``` cpp
+std::optional<std::size_t> readBlockDevice(ResourceID id, void* dest, std::size_t lba, std::size_t sectors) {
+    BlockDeviceEntry& device = devices.at(id);
+
+    IOCommand cmd{};
+    cmd.resid = id;
+    cmd.lba = lba;
+    cmd.size = sectors;
+    cmd.buffer = static_cast<std::uint8_t*>(dest);
+
+    DriverSubsystem::CommandStatus status =
+        DriverSubsystem::executeCommand(
+            device.driver,
+            Command::ReadDevice,
+            cmd
+        );
+
+    if (status != DriverSubsystem::CommandStatus::Success)
+        return std::nullopt;
+
+    return cmd.size;
+}
+```
+
+Послідовність виконання:
+
+1.  `BlockSubsystem` отримує `ResourceID`.
+2.  Знаходить відповідний `BlockDeviceEntry`.
+3.  Отримує `DriverID`.
+4.  Створює `IOCommand`.
+5.  Передає команду через `DriverSubsystem`.
+6.  Драйвер виконує операцію читання.
+7.  Повертає статус та фактичну кількість прочитаних секторів.
+
+`BlockSubsystem` не знає, який саме клас драйвера виконує операцію.
+
+### 10.2. Часткове читання
+
+Поле `IOCommand::size` має семантику **in/out parameter**.
+
+До виклику воно містить кількість секторів, яку потрібно прочитати.
+Після виклику драйвер перезаписує його фактичною кількістю прочитаних
+секторів.
+
+Наприклад:
+
+``` text
+Requested sectors: 16
+Read sectors:      10
+Status:             Success
+```
+
+Часткове читання є нормальним сценарієм.
+
+`std::optional<std::size_t>` дозволяє відрізнити помилку виконання від
+успішного результату, включно з частковим читанням.
+
+Така сама семантика може використовуватися для запису через
+`writeBlockDevice()`.
+
+### 10.3. Зміна розміру
+
+Для зміни розміру використовується окрема структура:
+
+``` cpp
+struct ResizeCommand {
+    ResourceID resid;
+    std::size_t size;
+};
+```
+
+Підсистема формує команду та передає її драйверу:
+
+``` cpp
+DriverSubsystem::executeCommand(device.driver, Command::ResizeDevice, cmd);
+```
+
+Драйвер самостійно визначає, чи підтримує відповідну операцію.
+
+## 11. Життєвий цикл драйверів
+
+У поточній реалізації `DriverSubsystem` має два основні стани драйвера:
+
+-   зареєстрований, але не завантажений;
+-   завантажений.
+
+### 11.1. Завантаження
+
+Під час виклику:
+
+``` cpp
+DriverSubsystem::loadDriver(id);
+```
+
+підсистема:
+
+1.  Перевіряє коректність `DriverID`.
+2.  Перевіряє, чи драйвер уже завантажений.
+3.  Викликає `BaseDriver::initialize()`.
+4.  У разі успіху позначає драйвер як завантажений.
+
+### 11.2. Вивантаження
+
+Під час виклику:
+
+``` cpp
+DriverSubsystem::unloadDriver(id);
+```
+
+підсистема:
+
+1.  Перевіряє стан драйвера.
+2.  Викликає `BaseDriver::finalize()`.
+3.  Позначає драйвер як вивантажений.
+
+Вивантаження не знищує сам екземпляр драйвера. Він залишається
+зареєстрованим і може бути завантажений повторно.
+
+### 11.3. Завершення роботи підсистеми
+
+`DriverSubsystem::finalize()` викликає `finalize()` для всіх
+зареєстрованих драйверів, а потім знищує їхні екземпляри.
+
+У майбутній реалізації важливо забезпечити узгоджене видалення ресурсів,
+які обслуговує драйвер, до його знищення.
 
 ## 12. Поточний стан реалізації
 
-У поточному коді реалізована мінімальна, але цілком показова версія системи.
+На момент перевірки гілки `testing` командна архітектура вже частково
+реалізована.
 
-### Поточні драйвери
+  -----------------------------------------------------------------------
+  Компонент                           Стан
+  ----------------------------------- -----------------------------------
+  `DriverID`                          Реалізований
 
-Файл `include/drivers/loadlist.hpp` містить:
+  Реєстр драйверів                    Реалізований
 
-```cpp
-STDLib::Vector<BaseDriver*> loadDriverList() {
-    STDLib::Vector<BaseDriver*> drivers;
-    drivers.push_back(new Blockdev::RamdiskDriver);
-    // drivers.push_back(new FS::FAT32Driver);
+  `DriverEntry`                       Реалізований
 
-    return drivers;
+  Завантаження та вивантаження        Реалізовані
+
+  `BaseDriver::executeCommand()`      Реалізований
+
+  `DriverSubsystem::Command`          Реалізований
+
+  Шаблонні `executeCommand()`         Реалізовані
+
+  `BlockSubsystem::Command`           Реалізований
+
+  `BlockSubsystem::IOCommand`         Реалізований
+
+  Реєстрація блокових пристроїв       Реалізована
+
+  Callback для блокових пристроїв     Реалізований
+
+  Читання та запис блокових пристроїв Реалізовані на рівні маршрутизації
+
+  Специфічні API драйверів            Ще не оформлені як окремий механізм
+
+  Незалежні драйвери                  Архітектурно передбачені
+
+  Адаптери типізованих контрактів     Ще не представлені в поточній
+                                      реалізації
+  -----------------------------------------------------------------------
+
+### 12.1. Особливості поточного коду
+
+**Список драйверів**
+
+`include/drivers/loadlist.hpp` зараз повертає порожній список. Попередні
+драйвери закоментовані, а їхні старі заголовки перебувають у `obsolete`.
+
+Тому поточний `DriverSubsystem` має механізм реєстрації, але ще не
+отримує активних реалізацій драйверів через стандартний список
+завантаження.
+
+**Ініціалізація BlockSubsystem**
+
+Зараз `BlockSubsystem::initialize()` містить спеціальну логіку для
+`RamDisk`:
+
+``` cpp
+for (auto driver : DriverSubsystem::getDrivers(Driver::Category::Blk, Driver::Type::RamDisk)) {
+    if (!DriverSubsystem::loadDriver(driver)) continue;
+
+    DriverSubsystem::executeCommand(driver, Command::CreateDevice);
+
+    break;
 }
 ```
 
-Це означає, що наразі в реєстрі є лише:
+Це початкова реалізація, а не загальний механізм автоматичного виявлення
+пристроїв.
 
-- `Blockdev::RamdiskDriver`
+**Маршрутизація команд**
 
-Файлова система `FAT32Driver` вже спроектована у загальному інтерфейсі, але не є активним елементом реєстру за замовчуванням.
+`DriverSubsystem::executeCommand()` безпосередньо викликає віртуальний
+`executeCommand()` екземпляра драйвера.
 
-Це корисно для ранніх етапів розробки: можна перевірити block device без складної файлової системи, а потім додати FS-шар, коли він буде готовий.
+Окремих адаптерів для спеціалізованих контрактів у перевіреній
+реалізації ще немає.
 
----
+## 13. Питання для подальшої реалізації
 
-## 13. Рекомендована модель `canSatisfy()` для реальних драйверів
+Нижче наведені моменти, які варто врахувати під час розвитку системи. Це
+не твердження про вже реалізовану поведінку.
 
-У дизайнерській моделі, яку ви описали, `canSatisfy()` має бути реалізований справжнім драйвером, а не лише загальним fallback.
+### 13.1. Перевірка стану драйвера
 
-### Хороша реалізація включає:
+Передбачена архітектура має гарантувати, що команди не надсилаються
+вивантаженим драйверам.
 
-- перевірку категорії та типу;
-- перевірку сумісного мінімального інтерфейсу;
-- перевірку фізичних/логічних властивостей пристрою;
-- перевірку чи відповідний драйвер справді може обслужити конкретну залежність.
+### 13.2. Перевірка належності до підсистеми
 
-Псевдокод:
+Оскільки драйвери можуть бути підпорядковані спеціалізованим
+підсистемам, `DriverSubsystem` має мати можливість перевіряти
+відповідність драйвера його основному контракту.
 
-```cpp
-bool FAT32Driver::canSatisfy(BaseDriver* candidate) {
-    if (!candidate) return false;
+Це особливо важливо для реєстрації пристроїв через API керування
+підсистем.
 
-    if (candidate->category() != Driver::Category::BLK)
-        return false;
+### 13.3. Життєвий цикл ресурсів
 
-    auto* block = dynamic_cast<Driver::Blockdev::BlockdevDriver*>(candidate);
-    if (!block)
-        return false;
+Перед вивантаженням драйвера необхідно забезпечити видалення пристроїв,
+які він обслуговує.
 
-    // deep validation
-    if (block->sectors() == 0)
-        return false;
+Наприклад, перед знищенням `UMSDriver` усі зареєстровані ним блокові
+пристрої повинні бути зняті з реєстрації `BlockSubsystem`.
 
-    if (Driver::Blockdev::sectorSize != 512)
-        return false;
+### 13.4. Специфічні API драйверів
 
-    // optional: parse filesystem signature, partition table, superblock, etc.
-    return true;
-}
-```
+Потрібно передбачити механізм, за допомогою якого можна буде визначити,
+які специфічні команди надає конкретний драйвер.
 
-Це не просто перевірка типу. Це перевірка реальної придатності драйвера до конкретного використання.
+При цьому не слід змішувати специфічні команди драйвера з командами
+спеціалізованої підсистеми.
 
----
+### 13.5. Ідентифікатори команд
 
-## 14. Плюси архітектури
+Оскільки базовий протокол використовує числовий ідентифікатор команди,
+потрібно забезпечити однозначне визначення простору команд. Це
+стосується як команд спеціалізованих підсистем, так і специфічних команд
+драйверів.
 
-Ця архітектура має кілька сильних сторін:
+## 14. Підсумок
 
-- модульність: кожен драйвер має чіткий інтерфейс;
-- гнучкість: віртуальні драйвери працюють поверх фізичних;
-- рекурсивна розв'язка залежностей;
-- централізована власність: ядро управляє життєвим циклом;
-- можливість підключення нових драйверів без розриву основної системи.
+Архітектура драйверів UnityKernel базується на розподілі
+відповідальності між трьома компонентами:
 
-### Ключова властивість
+  -----------------------------------------------------------------------
+  Компонент                           Відповідальність
+  ----------------------------------- -----------------------------------
+  `DriverSubsystem`                   Володіння драйверами, життєвий цикл
+                                      та диспетчеризація
 
-`DriverSubsystem` є не просто контейнером, а диспетчером картографії драйверів: він не лише знає, що є, але й формує правильну графову ієрархію залежностей.
+  Спеціалізовані підсистеми           Власні API, командні контракти та
+                                      керування ресурсами
 
----
+  Драйвери                            Реалізація функціональності та
+                                      використання API підсистем
+  -----------------------------------------------------------------------
 
-## 15. Обмеження поточної реалізації
+Усі драйвери мають базовий командний інтерфейс. Драйвери, підпорядковані
+спеціалізованим підсистемам, додатково реалізують їхні контракти. Кожен
+драйвер також може надавати власний специфічний API. Незалежні драйвери
+використовують базовий командний механізм та власний API без
+підпорядкування спеціалізованим підсистемам.
 
-Незважаючи на чітку архітектуру, поточна кодова база все ще є базовою. До основних обмежень належать:
+Два напрямки взаємодії залишаються незмінними:
 
-- `canSatisfy()` у базовому класі за замовчуванням повертає `false`; це добре як безпечний default, але вимагає явної реалізації реальними драйверами;
-- `findDriver()` і `findDrivers()` базуються на простому пошуку, без багаторівневої маршрутизації або політики вибору;
-- `loadInitDriver()` додає драйвер до `loadedDrivers` перед повною перевіркою його залежностей і ініціалізації;
-- поточний реєстр містить лише RAM-диск; файлові системи ще не повністю інтегровані в список завантаження;
-- `getLoadedDrivers(Category, Type)` зараз фактично працює не як фільтр активних завантажених драйверів, а як пошук за каталогом/типом серед реєстру.
+1.  **Підсистема → DriverSubsystem → Драйвер:** виконання операцій через
+    командний протокол.
+2.  **Драйвер → API підсистеми:** використання функціональності ядра
+    через звичайні виклики API.
 
-Це нормально для ранньої версії ядра, але важливо враховувати при розширенні системи.
+Головна властивість цієї моделі --- відсутність прямої залежності між
+екземплярами драйверів та спеціалізованими підсистемами.
 
----
+`DriverSubsystem` забезпечує централізоване керування драйверами, а
+підсистеми зберігають незалежність своїх API та реалізацій.
 
-## 16. Висновок
+## Посилання на основні файли
 
-Архітектура драйверів UnityKernel побудована на простій і потужній ідеї:
+-   [DriverSubsystem
+    API](https://github.com/Demowinter/UnityKernel/blob/testing/include/kernel/subsystems/driver/driver.hpp)
+-   [Driver command
+    protocol](https://github.com/Demowinter/UnityKernel/blob/testing/include/kernel/subsystems/driver/cmd.hpp)
+-   [BaseDriver](https://github.com/Demowinter/UnityKernel/blob/testing/include/drivers/base.hpp)
+-   [DriverSubsystem
+    implementation](https://github.com/Demowinter/UnityKernel/blob/testing/portable/kernel/cxx/driver.cpp)
+-   [BlockSubsystem
+    API](https://github.com/Demowinter/UnityKernel/tree/testing/include/kernel/subsystems/block)
+-   [BlockSubsystem
+    implementation](https://github.com/Demowinter/UnityKernel/blob/testing/portable/kernel/cxx/block.cpp)
 
-- базовий клас задає інтерфейс;
-- підсистема керує реєстром і життєвим циклом;
-- залежності розв'язуються рекурсивно;
-- віртуальні драйвери працюють поверх конкретних пристроїв;
-- `canSatisfy()` є критично важливим місцем, де реалізується справжня логіка сумісності.
+------------------------------------------------------------------------
 
-Найширше узагальнення таке:
-
-> `DriverSubsystem` керує реєстром драйверів, їхнім життєвим циклом і залежностями. `ResourceSubsystem` окремо зберігає метадані ресурсів. Драйвери реалізують поведінку ресурсів, а не сам реєстр.
-
-Ця структура гарно підходить для розвитку ядра: від RAM-диска та простих block-інтерфейсів до реальних PCI/USB/AHCI/FS-стеків без повної переробки базової моделі.
+*Документ описує стан гілки `testing` на момент перевірки та
+архітектурні рішення, узгоджені під час обговорення. Перед використанням
+як нормативної специфікації варто повторно звірити приклади API з
+актуальним кодом.*
