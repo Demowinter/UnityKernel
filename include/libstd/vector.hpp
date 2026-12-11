@@ -1,7 +1,6 @@
 #pragma once
 #include <memory>
 #include <initializer_list>
-#include <algorithm>
 #include <iterator>
 #include <cstddef>
 #include <libstd/iterator.hpp>

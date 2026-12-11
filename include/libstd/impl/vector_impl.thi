@@ -1,21 +1,25 @@
 #pragma once
+#include <memory>
+#include <cstddef>
+#include <algorithm>
+#include <limits>
 #include <librt/runtime.hpp>
 
 namespace STDLib {
     template<typename Type>
-    Vector<Type>::Vector(size_t size) {
+    Vector<Type>::Vector(std::size_t size) {
         resize(size);
 
         buffSize = size;
     }
 
     template<typename Type>
-    Vector<Type>::Vector(const Type& data, size_t size) {
+    Vector<Type>::Vector(const Type& data, std::size_t size) {
         resize(size);
 
         buffSize = size;
 
-        for (size_t i = 0; i < buffSize; i++) buffer[i] = data;
+        for (std::size_t i = 0; i < buffSize; i++) buffer[i] = data;
     }
 
     template<typename Type>
@@ -73,33 +77,35 @@ namespace STDLib {
     }
 
     template<typename Type>
-    void Vector<Type>::resize(size_t size) {
-        std::unique_ptr<Type[]> newbuffer{new Type[size]};
+    void Vector<Type>::resize(std::size_t size) {
+        std::unique_ptr<Type[]> newbuffer{new Type[size]{}};
 
-        std::copy(buffer.get(), buffer.get() + std::min(buffSize, size), newbuffer.get());
+        std::size_t copySize = std::min(buffSize, size);
 
-        buffCapacity = size;
+        if (copySize) std::copy(buffer.get(), buffer.get() + copySize, newbuffer.get());
+
         buffer = std::move(newbuffer);
+        buffCapacity = size;
     }
 
     template<typename Type>
-    size_t Vector<Type>::capacity() const {
+    std::size_t Vector<Type>::capacity() const {
         return buffCapacity;
     }
 
     template<typename Type>
-    size_t Vector<Type>::size() const {
+    std::size_t Vector<Type>::size() const {
         return buffSize;
     }
 
     template<typename Type>
-    Type& Vector<Type>::operator[](size_t index) {
+    Type& Vector<Type>::operator[](std::size_t index) {
         return buffer[index];
     }
 
     template<typename Type>
-    Type& Vector<Type>::at(size_t index) {
-        if (index >= buffSize) CXXRuntime::abort("STDLib::Vector::at()", "Invalid index");
+    Type& Vector<Type>::at(std::size_t index) {
+        if (index >= buffSize) CXXRuntime::abort("STDLib::Vector::at()", "invalid index");
 
         return buffer[index];
     }
@@ -125,12 +131,13 @@ namespace STDLib {
     }
 
     template<typename Type>
-    void Vector<Type>::insert(size_t pos, const Type& value) {
+    void Vector<Type>::insert(std::size_t pos, const Type& value) {
         insert(pos, value, 1);
     }
 
     template<typename Type>
-    void Vector<Type>::insert(size_t pos, const Type& value, size_t size) {
+    void Vector<Type>::insert(std::size_t pos, const Type& value, std::size_t size) {
+        if (std::numeric_limits<decltype(buffSize)>::max() - size <= buffSize) CXXRuntime::abort("STDLib::Vector::insert()", "vector overflow");
         if (buffSize + size > buffCapacity) resize(buffSize + size);
 
         auto itInBegin = begin() + pos;
@@ -139,7 +146,7 @@ namespace STDLib {
 
         std::copy_backward(itInBegin,  itInEnd, itOut);
         std::fill_n(itInBegin, size, value);
-
+        
         buffSize += size;
     }
 
@@ -149,17 +156,17 @@ namespace STDLib {
     }
 
     template<typename Type>
-    void Vector<Type>::insert(Iterator pos, const Type& value, size_t size) {
+    void Vector<Type>::insert(Iterator pos, const Type& value, std::size_t size) {
         insert(pos - begin(), value, size);
     }
 
     template<typename Type>
-    void Vector<Type>::erase(size_t pos) {
+    void Vector<Type>::erase(std::size_t pos) {
         erase(pos, 1);
     }
 
     template<typename Type>
-    void Vector<Type>::erase(size_t pos, size_t size) {
+    void Vector<Type>::erase(std::size_t pos, std::size_t size) {
         if (size > buffSize) return;
 
         auto itInBegin = begin() + pos + size;
