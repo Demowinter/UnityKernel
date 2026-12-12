@@ -12,7 +12,7 @@ namespace Driver::Blockdev {
     bool RamdiskDriver::initialize() { return true; }
 
     void RamdiskDriver::finalize() {
-        for (auto [resid, device] : devices) Kernel::BlockSubsystem::removeBlockDevice(resid);
+        for (auto [devid, device] : devices) Kernel::BlockSubsystem::removeBlockDevice(devid);
     }
 
     Kernel::DriverSubsystem::CommandStatus RamdiskDriver::executeCommand(Kernel::DriverSubsystem::Command& command) {
@@ -31,21 +31,27 @@ namespace Driver::Blockdev {
     }
 
     Kernel::DriverSubsystem::CommandStatus RamdiskDriver::createDevice(Kernel::DriverSubsystem::Command& command) {
-        if (command.payloadSize > 0) return Kernel::DriverSubsystem::CommandStatus::Unsupported;
+        if (command.payloadSize != sizeof(Kernel::BlockSubsystem::DeviceID)) return Kernel::DriverSubsystem::CommandStatus::Unsupported;
 
-        devices.insert(Kernel::BlockSubsystem::addBlockDevice(selfid), RamdiskDevice{});
+        auto& devid = *static_cast<Kernel::BlockSubsystem::DeviceID*>(command.payload);
+
+        devid = Kernel::BlockSubsystem::addBlockDevice(selfid);
+
+        if (devid == Kernel::BlockSubsystem::invalidID) return Kernel::DriverSubsystem::CommandStatus::Fail;
+
+        devices.insert(devid, RamdiskDevice{});
 
         return Kernel::DriverSubsystem::CommandStatus::Success;
     }
 
     Kernel::DriverSubsystem::CommandStatus RamdiskDriver::removeDevice(Kernel::DriverSubsystem::Command& command) {
-        if (command.payloadSize != sizeof(Kernel::BlockSubsystem::ResourceID)) return Kernel::DriverSubsystem::CommandStatus::Unsupported;
+        if (command.payloadSize != sizeof(Kernel::BlockSubsystem::DeviceID)) return Kernel::DriverSubsystem::CommandStatus::Unsupported;
 
-        auto resid = *static_cast<Kernel::BlockSubsystem::ResourceID*>(command.payload);
+        auto devid = *static_cast<Kernel::BlockSubsystem::DeviceID*>(command.payload);
 
-        if (!devices.find(resid)) return Kernel::DriverSubsystem::CommandStatus::Fail;
+        if (!devices.find(devid)) return Kernel::DriverSubsystem::CommandStatus::Fail;
 
-        devices.erase(resid);
+        devices.erase(devid);
 
         return Kernel::DriverSubsystem::CommandStatus::Success;
     }
@@ -55,9 +61,9 @@ namespace Driver::Blockdev {
 
         auto req = static_cast<Kernel::BlockSubsystem::ResizeRequest*>(command.payload);
 
-        if (!devices.find(req->resid)) return Kernel::DriverSubsystem::CommandStatus::Fail;
+        if (!devices.find(req->devid)) return Kernel::DriverSubsystem::CommandStatus::Fail;
 
-        devices.at(req->resid).storage.resize(req->sectors * sectorSize);
+        devices.at(req->devid).storage.resize(req->sectors * sectorSize);
 
         return Kernel::DriverSubsystem::CommandStatus::Success;
     }
@@ -67,9 +73,9 @@ namespace Driver::Blockdev {
 
         auto req = static_cast<Kernel::BlockSubsystem::IORequest*>(command.payload);
 
-        if (!devices.find(req->resid)) return Kernel::DriverSubsystem::CommandStatus::Fail;
+        if (!devices.find(req->devid)) return Kernel::DriverSubsystem::CommandStatus::Fail;
 
-        RamdiskDevice& device = devices.at(req->resid);
+        RamdiskDevice& device = devices.at(req->devid);
 
         req->sectors = std::min(req->sectors, device.storage.size());
 
@@ -85,9 +91,9 @@ namespace Driver::Blockdev {
 
         auto req = static_cast<Kernel::BlockSubsystem::IORequest*>(command.payload);
 
-        if (!devices.find(req->resid)) return Kernel::DriverSubsystem::CommandStatus::Fail;
+        if (!devices.find(req->devid)) return Kernel::DriverSubsystem::CommandStatus::Fail;
 
-        RamdiskDevice& device = devices.at(req->resid);
+        RamdiskDevice& device = devices.at(req->devid);
 
         req->sectors = std::min(req->sectors, device.storage.size());
 
@@ -103,11 +109,11 @@ namespace Driver::Blockdev {
 
         auto info = static_cast<Kernel::BlockSubsystem::DeviceInfo*>(command.payload);
 
-        if (!devices.find(info->resid)) return Kernel::DriverSubsystem::CommandStatus::Fail;
+        if (!devices.find(info->devid)) return Kernel::DriverSubsystem::CommandStatus::Fail;
 
         info->logicalSectorSize = sectorSize;
         info->logicalSectorSize = sectorSize;
-        info->sectorCount = devices.at(info->resid).storage.size() / sectorSize;
+        info->sectorCount = devices.at(info->devid).storage.size() / sectorSize;
 
         return Kernel::DriverSubsystem::CommandStatus::Success;
     }

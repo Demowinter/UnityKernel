@@ -31,6 +31,6 @@ namespace Driver::Blockdev {
         Kernel::DriverSubsystem::CommandStatus writeDevice(Kernel::DriverSubsystem::Command& command);
         Kernel::DriverSubsystem::CommandStatus getDeviceInfo(Kernel::DriverSubsystem::Command& command);
 
-        STDLib::Map<Kernel::BlockSubsystem::ResourceID, RamdiskDevice> devices;
+        STDLib::Map<Kernel::BlockSubsystem::DeviceID, RamdiskDevice> devices;
     };
 }
