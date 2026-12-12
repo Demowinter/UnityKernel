@@ -3,7 +3,6 @@
 #include <drivers/info.hpp>
 #include <kernel/subsystems/driver/driver.hpp>
 #include <kernel/subsystems/driver/cmd.hpp>
-// #include
 
 namespace Driver {
     class BaseDriver {
@@ -14,15 +13,17 @@ namespace Driver {
         virtual bool initialize() = 0;
         virtual void finalize() = 0;
 
-        virtual Kernel::DriverSubsystem::CommandStatus executeCommand(Kernel::DriverSubsystem::Command& command) {
+        virtual Kernel::DriverSubsystem::CommandStatus executeCommand([[maybe_unused]] Kernel::DriverSubsystem::Command& command) {
             return Kernel::DriverSubsystem::CommandStatus::Unsupported;
         }
 
-        Info info() const { return driverInfo; }
+        void setDriverID(Kernel::DriverSubsystem::DriverID id) { selfid = id; }
+
+        Info getInfo() const { return driverInfo; }
 
     protected:
         Info driverInfo;
 
-        Kernel::DriverSubsystem::DriverID driver;
+        Kernel::DriverSubsystem::DriverID selfid;
     };
 }

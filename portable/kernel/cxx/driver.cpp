@@ -29,7 +29,7 @@ namespace Kernel::DriverSubsystem {
         STDLib::Vector<DriverID> drilist;
 
         for (const auto& [id, driver] : drivers) {
-            Driver::Info driinfo = driver.instance->info();
+            Driver::Info driinfo = driver.instance->getInfo();
             
             bool category_ok = driinfo.category == category || category == Driver::Category::Any;
             bool type_ok = driinfo.type == type || type == Driver::Type::Any;
@@ -44,7 +44,12 @@ namespace Kernel::DriverSubsystem {
     //----------------------API----------------------
 
     void initialize() {
-        for (const auto& driver : Driver::loadDriverList()) drivers.insert(registry.allocate(), DriverEntry{false, driver});
+        for (const auto& driver : Driver::loadDriverList()) {
+            DriverID id = registry.allocate();
+
+            driver->setDriverID(id);
+            drivers.insert(id, DriverEntry{false, driver});
+        }
     }
 
     void finalize() {
@@ -93,7 +98,7 @@ namespace Kernel::DriverSubsystem {
     }
 
     Driver::Info getDriverInfo(DriverID id) {
-        return drivers.at(id).instance->info();
+        return drivers.at(id).instance->getInfo();
     }
     
     //----------------------API----------------------
