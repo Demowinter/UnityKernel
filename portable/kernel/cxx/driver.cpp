@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <optional>
 #include <cstdint>
 #include <libstd/vector.hpp>
 #include <libstd/map.hpp>
@@ -47,6 +48,8 @@ namespace Kernel::DriverSubsystem {
         for (const auto& driver : Driver::loadDriverList()) {
             DriverID id = registry.allocate();
 
+            if (id == invalidID) break;
+
             driver->setDriverID(id);
             drivers.insert(id, DriverEntry{false, driver});
         }
@@ -60,7 +63,7 @@ namespace Kernel::DriverSubsystem {
     }
 
     bool loadDriver(DriverID id) {
-        if (id == invalidID) return false;
+        if (!isDriverExists(id)) return false;
         if (isDriverLoaded(id)) return true;
 
         auto& driver = drivers.at(id);
@@ -77,7 +80,7 @@ namespace Kernel::DriverSubsystem {
     }
 
     void unloadDriver(DriverID id) {
-        if (id == invalidID || !isDriverLoaded(id)) return;
+        if (!isDriverExists(id) || !isDriverLoaded(id)) return;
 
         auto& driver = drivers.at(id);
 
@@ -93,11 +96,19 @@ namespace Kernel::DriverSubsystem {
         return findDrivers(category, type, excludeUnloadedFlag);
     }
 
-    bool isDriverLoaded(DriverID id) {
-        return (id != invalidID) ? drivers.at(id).loaded : false;
+    bool isDriverExists(DriverID id) {
+        return id != invalidID && drivers.find(id);
     }
 
-    Driver::Info getDriverInfo(DriverID id) {
+    bool isDriverLoaded(DriverID id) {
+        if (!isDriverExists(id)) return false;
+
+        return drivers.at(id).loaded;
+    }
+
+    std::optional<Driver::Info> getDriverInfo(DriverID id) {
+        if (!isDriverExists(id)) return std::nullopt;
+
         return drivers.at(id).instance->getInfo();
     }
     
@@ -106,6 +117,8 @@ namespace Kernel::DriverSubsystem {
     //------------------Command-API------------------
 
     CommandStatus executeCommand(DriverID id, Command& command) {
+        if (!isDriverLoaded(id)) return CommandStatus::Fail;
+
         return drivers.at(id).instance->executeCommand(command);
     }
 
