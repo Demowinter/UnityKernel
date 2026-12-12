@@ -4,6 +4,7 @@
 #include <kernel/system.hpp>
 // #include <kernel/dformat.hpp>
 #include <kernel/subsystems/driver/driver.hpp>
+#include <kernel/subsystems/block/block.hpp>
 #include <libarch/cpu.hpp>
 #include <libarch/timer.hpp>
 #include <libplatform/pci.hpp>
@@ -114,6 +115,9 @@ namespace Kernel::Shell {
         Console::println("rm <path>         Remove a file or empty directory");
         Console::println("stat <path>       Show file metadata");
         Console::println("lspci             Show PCIe device list");
+        Console::println("lsblk             Show block device list");
+        Console::println("writeblk          Write text to block device");
+        Console::println("readblk           Read text from block device");
         Console::println("reboot            Reboot the system");
         Console::println("shutdown          Halt the system");
         Console::println("");
@@ -429,6 +433,29 @@ namespace Kernel::Shell {
         }
     }
 
+    static void cmdLsblk([[maybe_unused]] std::string_view args) {
+        auto devices = BlockSubsystem::getDevices();
+
+        for (auto device : devices) {
+            std::size_t sectorSize = *BlockSubsystem::getDeviceSectorSize(device);
+            std::size_t sectorCount = *BlockSubsystem::getDeviceSectors(device);
+
+            Console::println("Device " + STDLib::toString(device) + ": ");
+            Console::println("    Sector size: " + STDLib::toString(sectorSize));
+            Console::println("    Sector count: " + STDLib::toString(sectorCount));
+        }
+    }
+
+    static void cmdWriteblk([[maybe_unused]] std::string_view args) {
+        BlockSubsystem::DeviceID devid = args[0] - '0';
+
+        
+    }
+
+    static void cmdReadblk([[maybe_unused]] std::string_view args) {
+
+    }
+
     static void cmdReboot(std::string_view args) {
         (void)args;  // Unused
         Console::println("Rebooting...");
@@ -502,6 +529,12 @@ namespace Kernel::Shell {
             cmdStat(args);
         } else if (strcmp(command, "lspci")) {
             cmdLspci(args);
+        } else if (strcmp(command, "lsblk")) {
+            cmdLsblk(args);
+        } else if (strcmp(command, "writeblk")) {
+            cmdWriteblk(args);
+        } else if (strcmp(command, "readblk")) {
+            cmdReadblk(args);
         } else if (strcmp(command, "reboot")) {
             cmdReboot(args);
         } else if (strcmp(command, "shutdown")) {
@@ -563,9 +596,7 @@ namespace Kernel::Shell {
 
         size_t len = Console::readline(inputBuffer, bufferSize);
 
-        if (len > 0) {
-            executeCommand(std::string_view(inputBuffer, len));
-        }
+        if (len) executeCommand(std::string_view(inputBuffer, len));
     }
 }
 }

@@ -6,11 +6,15 @@
 #include <libplatform/pci.hpp>
 #include <librt/runtime.hpp>
 #include <libstd/string.hpp>
+#include <libstd/assert.hpp>
 #include <libacpi/acpi.hpp>
 // #include <drivers/ahci/ahci.hpp>
 #include <unityboot/protocol.hpp>
 #include <kernel/heap.hpp>
 #include <kernel/subsystems/driver/driver.hpp>
+#include <kernel/subsystems/driver/cmd.hpp>
+#include <kernel/subsystems/block/block.hpp>
+#include <kernel/subsystems/block/cmd.hpp>
 #include <kernel/console.hpp>
 #include <kernel/shell.hpp>
 // #include <kernel/filesystem.hpp>
@@ -19,7 +23,7 @@ namespace Kernel {
     extern "C" [[noreturn]] void kernelMain(const UnityBootProtocol::BootInfo& info) {
         Console::clear();
 
-        Console::info("Starting kernel32...");
+        Console::info("Starting kernel...");
 
         Heap::initialize(info.heapStart, info.heapEnd);
         CXXRuntime::initialize();
@@ -28,6 +32,30 @@ namespace Kernel {
         Platform::initialize(info.platform);
         Platform::PCI::initialize();
         DriverSubsystem::initialize();
+        BlockSubsystem::initialize();
+
+        STDLib::Vector<BlockSubsystem::DeviceID> ramdiskDevices;
+
+        for (auto driver : DriverSubsystem::getDrivers(Driver::Category::Blk, Driver::Type::RamDisk)) {
+            if (!DriverSubsystem::loadDriver(driver)) continue;
+
+            for (int i = 0; i < 5; i++) {
+                BlockSubsystem::DeviceID ramdiskDevice;
+                DriverSubsystem::executeCommand(driver, BlockSubsystem::Command::CreateDevice, ramdiskDevice);
+
+                ramdiskDevices.push_back(ramdiskDevice);
+            }
+
+            break;
+        }
+
+        int sectors = 10;
+
+        for (auto device : ramdiskDevices) {
+            BlockSubsystem::resizeDevice(device, sectors);
+
+            sectors *= 2.5f;
+        }
 
         // auto ahci = static_cast<Driver::AHCI::AHCIDriver*>(
         //     DriverSubsystem::loadDriver(Driver::Category::BLK, Driver::Type::AHCI));
@@ -43,7 +71,7 @@ namespace Kernel {
         // }
 
         Console::warn("Filesystem initialization is temporarily disabled!");
-        Console::warn("The drivers are temporarily not working due to changes in the driver API!");
+        Console::warn("The drivers are temporarily unavailable due to driver API changes!");
 
         // if (Filesystem::initialize()) Console::ok("Mounted ext4 ram disk");
         // else Console::warn("Could not initialize the default ext4 filesystem");
