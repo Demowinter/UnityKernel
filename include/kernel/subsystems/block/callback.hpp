@@ -2,7 +2,7 @@
 #include <kernel/subsystems/block/block.hpp>
 
 namespace Kernel::BlockSubsystem {
-    using CallbackHandler = void(*)(ResourceID);
+    using CallbackHandler = void(*)(DeviceID);
 
     enum class CallbackType {
         AddBlockDevice,

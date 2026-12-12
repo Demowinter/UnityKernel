@@ -15,17 +15,17 @@ namespace Kernel::BlockSubsystem {
         DriverSubsystem::DriverID driver;
     };
 
-    static STDLib::IDRegistry<ResourceID, invalidID> registry;
-    static STDLib::Map<ResourceID, BlockDeviceEntry> devices;
+    static STDLib::IDRegistry<DeviceID, invalidID> registry;
+    static STDLib::Map<DeviceID, BlockDeviceEntry> devices;
     static STDLib::Vector<CallbackHandler> onAddDevice;
     static STDLib::Vector<CallbackHandler> onRemoveDevice;
 
 
-    std::optional<DeviceInfo> getDeviceInfo(ResourceID id) {
+    std::optional<DeviceInfo> getDeviceInfo(DeviceID id) {
         BlockDeviceEntry& device = devices.at(id);
 
         DeviceInfo info{};
-        info.resid = id;
+        info.devid = id;
 
         DriverSubsystem::CommandStatus status = DriverSubsystem::executeCommand(device.driver, Command::GetDeviceInfo, info);
         
@@ -36,32 +36,22 @@ namespace Kernel::BlockSubsystem {
 
     //----------------------API----------------------
 
-    void initialize() {
-        for (auto driver : DriverSubsystem::getDrivers(Driver::Category::Blk, Driver::Type::RamDisk)) {
-            if (!DriverSubsystem::loadDriver(driver)) continue;
-
-            DriverSubsystem::executeCommand(driver, Command::CreateDevice);
-
-            break;
-        }
-    }
+    void initialize() {}
 
     void finalize() {
-        for (auto [resid, device] : devices)
-            DriverSubsystem::executeCommand(device.driver, Command::RemoveDevice, resid);
+        for (auto [id, device] : devices)
+            DriverSubsystem::executeCommand(device.driver, Command::RemoveDevice, id);
     }
 
-    STDLib::Vector<ResourceID> getDevices() {
-        STDLib::Vector<ResourceID> list;
+    STDLib::Vector<DeviceID> getDevices() {
+        STDLib::Vector<DeviceID> list;
 
         for (const auto& [id, device] : devices) list.push_back(id);
 
         return list;
     }
 
-    
-
-    std::optional<std::size_t> getDeviceSectors(ResourceID id) {
+    std::optional<std::size_t> getDeviceSectors(DeviceID id) {
         auto info = getDeviceInfo(id);
 
         if (!info) return std::nullopt;
@@ -69,7 +59,7 @@ namespace Kernel::BlockSubsystem {
         return info->sectorCount;
     }
 
-    std::optional<std::size_t> getDeviceSectorSize(ResourceID id) {
+    std::optional<std::size_t> getDeviceSectorSize(DeviceID id) {
         auto info = getDeviceInfo(id);
 
         if (!info) return std::nullopt;
@@ -77,21 +67,21 @@ namespace Kernel::BlockSubsystem {
         return info->logicalSectorSize;
     }
 
-    bool resizeDevice(ResourceID id, std::size_t sectors) {
+    bool resizeDevice(DeviceID id, std::size_t sectors) {
         BlockDeviceEntry& device = devices.at(id);
 
         ResizeRequest req{};
-        req.resid = id;
+        req.devid = id;
         req.sectors = sectors;
 
         return DriverSubsystem::executeCommand(device.driver, Command::ResizeDevice, req) == DriverSubsystem::CommandStatus::Success;
     }
 
-    std::optional<std::size_t> readDevice(ResourceID id,  void* dest, std::size_t lba, std::size_t sectors) {
+    std::optional<std::size_t> readDevice(DeviceID id,  void* dest, std::size_t lba, std::size_t sectors) {
         BlockDeviceEntry& device = devices.at(id);
 
         IORequest req{};
-        req.resid = id;
+        req.devid = id;
         req.lba = lba;
         req.sectors = sectors;
         req.buffer = static_cast<uint8_t*>(dest);
@@ -103,11 +93,11 @@ namespace Kernel::BlockSubsystem {
         return req.sectors;
     }
 
-    std::optional<std::size_t> writeDevice(ResourceID id, const void* src, std::size_t lba, std::size_t sectors) {
+    std::optional<std::size_t> writeDevice(DeviceID id, const void* src, std::size_t lba, std::size_t sectors) {
         BlockDeviceEntry& device = devices.at(id);
 
         IORequest req{};
-        req.resid = id;
+        req.devid = id;
         req.lba = lba;
         req.sectors = sectors;
         req.buffer = static_cast<uint8_t*>(const_cast<void*>(src));
@@ -123,17 +113,17 @@ namespace Kernel::BlockSubsystem {
 
     //----------------Management-API-----------------
 
-    ResourceID addBlockDevice(DriverSubsystem::DriverID driver) {
-        ResourceID resid = registry.allocate();
+    DeviceID addBlockDevice(DriverSubsystem::DriverID driver) {
+        DeviceID id = registry.allocate();
 
-        devices.insert(resid, BlockDeviceEntry{driver});
+        devices.insert(id, BlockDeviceEntry{driver});
 
-        for (CallbackHandler handler : onAddDevice) handler(resid);
+        for (CallbackHandler handler : onAddDevice) handler(id);
 
-        return resid;
+        return id;
     }
 
-    void removeBlockDevice(ResourceID id) {
+    void removeBlockDevice(DeviceID id) {
         for (CallbackHandler handler : onRemoveDevice) handler(id);
 
         devices.erase(id);

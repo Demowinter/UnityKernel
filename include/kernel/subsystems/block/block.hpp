@@ -6,20 +6,20 @@
 #include <drivers/info.hpp>
 
 namespace Kernel::BlockSubsystem {
-    using ResourceID = std::size_t;
+    using DeviceID = std::size_t;
 
-    constexpr ResourceID invalidID = std::numeric_limits<ResourceID>::max();
+    constexpr DeviceID invalidID = std::numeric_limits<DeviceID>::max();
 
     void initialize();
     void finalize();
 
-    STDLib::Vector<ResourceID> getDevices();
+    STDLib::Vector<DeviceID> getDevices();
 
-    std::optional<std::size_t> getDeviceSectors(ResourceID id);
-    std::optional<std::size_t> getDeviceSectorSize(ResourceID id);
+    std::optional<std::size_t> getDeviceSectors(DeviceID id);
+    std::optional<std::size_t> getDeviceSectorSize(DeviceID id);
 
-    bool resizeDevice(ResourceID id, std::size_t sectors);
+    bool resizeDevice(DeviceID id, std::size_t sectors);
 
-    std::optional<std::size_t> readDevice(ResourceID id,  void* dest, std::size_t lba, std::size_t sectors);
-    std::optional<std::size_t> writeDevice(ResourceID id, const void* src, std::size_t lba, std::size_t sectors);
+    std::optional<std::size_t> readDevice(DeviceID id,  void* dest, std::size_t lba, std::size_t sectors);
+    std::optional<std::size_t> writeDevice(DeviceID id, const void* src, std::size_t lba, std::size_t sectors);
 }

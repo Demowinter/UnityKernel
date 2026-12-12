@@ -2,6 +2,6 @@
 #include <kernel/subsystems/block/block.hpp>
 
 namespace Kernel::BlockSubsystem {
-    ResourceID addBlockDevice(DriverSubsystem::DriverID driver);
-    void removeBlockDevice(ResourceID id);
+    DeviceID addBlockDevice(DriverSubsystem::DriverID drvid);
+    void removeBlockDevice(DeviceID devid);
 }
