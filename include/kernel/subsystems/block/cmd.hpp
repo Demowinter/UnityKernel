@@ -9,17 +9,25 @@ namespace Kernel::BlockSubsystem {
         ResizeDevice,
         ReadDevice,
         WriteDevice,
+        GetDeviceInfo
     };
 
-    struct ResizeCommand {
+    struct ResizeRequest {
         ResourceID resid;
-        std::size_t size;
+        std::size_t sectors;
     };
 
-    struct IOCommand {
+    struct IORequest {
         ResourceID resid;
         std::size_t lba;
-        std::size_t size;
+        std::size_t sectors;
         std::uint8_t* buffer;
+    };
+
+    struct DeviceInfo {
+        ResourceID resid;
+        std::size_t logicalSectorSize;
+        std::size_t physicalSectorSize;
+        std::size_t sectorCount;
     };
 }

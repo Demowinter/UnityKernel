@@ -13,10 +13,13 @@ namespace Kernel::BlockSubsystem {
     void initialize();
     void finalize();
 
-    STDLib::Vector<ResourceID> listBlockDevice();
+    STDLib::Vector<ResourceID> getDevices();
 
-    bool resizeBlockDevice(ResourceID id, std::size_t sectors);
+    std::optional<std::size_t> getDeviceSectors(ResourceID id);
+    std::optional<std::size_t> getDeviceSectorSize(ResourceID id);
 
-    std::optional<std::size_t> readBlockDevice(ResourceID id,  void* dest, std::size_t lba, std::size_t sectors);
-    std::optional<std::size_t> writeBlockDevice(ResourceID id, const void* src, std::size_t lba, std::size_t sectors);
+    bool resizeDevice(ResourceID id, std::size_t sectors);
+
+    std::optional<std::size_t> readDevice(ResourceID id,  void* dest, std::size_t lba, std::size_t sectors);
+    std::optional<std::size_t> writeDevice(ResourceID id, const void* src, std::size_t lba, std::size_t sectors);
 }

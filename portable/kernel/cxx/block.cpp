@@ -21,6 +21,21 @@ namespace Kernel::BlockSubsystem {
     static STDLib::Vector<CallbackHandler> onRemoveDevice;
 
 
+    std::optional<DeviceInfo> getDeviceInfo(ResourceID id) {
+        BlockDeviceEntry& device = devices.at(id);
+
+        DeviceInfo info{};
+        info.resid = id;
+
+        DriverSubsystem::CommandStatus status = DriverSubsystem::executeCommand(device.driver, Command::GetDeviceInfo, info);
+        
+        if (status != DriverSubsystem::CommandStatus::Success) return std::nullopt;
+
+        return info;
+    }
+
+    //----------------------API----------------------
+
     void initialize() {
         for (auto driver : DriverSubsystem::getDrivers(Driver::Category::Blk, Driver::Type::RamDisk)) {
             if (!DriverSubsystem::loadDriver(driver)) continue;
@@ -36,7 +51,7 @@ namespace Kernel::BlockSubsystem {
             DriverSubsystem::executeCommand(device.driver, Command::RemoveDevice, resid);
     }
 
-    STDLib::Vector<ResourceID> listBlockDevice() {
+    STDLib::Vector<ResourceID> getDevices() {
         STDLib::Vector<ResourceID> list;
 
         for (const auto& [id, device] : devices) list.push_back(id);
@@ -44,47 +59,69 @@ namespace Kernel::BlockSubsystem {
         return list;
     }
 
-    bool resizeBlockDevice(ResourceID id, std::size_t sectors) {
-        BlockDeviceEntry& device = devices.at(id);
+    
 
-        ResizeCommand cmd{};
-        cmd.resid = id;
-        cmd.size = sectors;
+    std::optional<std::size_t> getDeviceSectors(ResourceID id) {
+        auto info = getDeviceInfo(id);
 
-        return DriverSubsystem::executeCommand(device.driver, Command::ResizeDevice, cmd) == DriverSubsystem::CommandStatus::Success;
+        if (!info) return std::nullopt;
+
+        return info->sectorCount;
     }
 
-    std::optional<std::size_t> readBlockDevice(ResourceID id,  void* dest, std::size_t lba, std::size_t sectors) {
+    std::optional<std::size_t> getDeviceSectorSize(ResourceID id) {
+        auto info = getDeviceInfo(id);
+
+        if (!info) return std::nullopt;
+
+        return info->logicalSectorSize;
+    }
+
+    bool resizeDevice(ResourceID id, std::size_t sectors) {
         BlockDeviceEntry& device = devices.at(id);
 
-        IOCommand cmd{};
-        cmd.resid = id;
-        cmd.lba = lba;
-        cmd.size = sectors;
-        cmd.buffer = static_cast<uint8_t*>(dest);
+        ResizeRequest req{};
+        req.resid = id;
+        req.sectors = sectors;
 
-        DriverSubsystem::CommandStatus status = DriverSubsystem::executeCommand(device.driver, Command::ReadDevice, cmd);
+        return DriverSubsystem::executeCommand(device.driver, Command::ResizeDevice, req) == DriverSubsystem::CommandStatus::Success;
+    }
+
+    std::optional<std::size_t> readDevice(ResourceID id,  void* dest, std::size_t lba, std::size_t sectors) {
+        BlockDeviceEntry& device = devices.at(id);
+
+        IORequest req{};
+        req.resid = id;
+        req.lba = lba;
+        req.sectors = sectors;
+        req.buffer = static_cast<uint8_t*>(dest);
+
+        DriverSubsystem::CommandStatus status = DriverSubsystem::executeCommand(device.driver, Command::ReadDevice, req);
 
         if (status != DriverSubsystem::CommandStatus::Success) return std::nullopt;
 
-        return cmd.size;
+        return req.sectors;
     }
 
-    std::optional<std::size_t> writeBlockDevice(ResourceID id, const void* src, std::size_t lba, std::size_t sectors) {
+    std::optional<std::size_t> writeDevice(ResourceID id, const void* src, std::size_t lba, std::size_t sectors) {
         BlockDeviceEntry& device = devices.at(id);
 
-        IOCommand cmd{};
-        cmd.resid = id;
-        cmd.lba = lba;
-        cmd.size = sectors;
-        cmd.buffer = static_cast<uint8_t*>(const_cast<void*>(src));
+        IORequest req{};
+        req.resid = id;
+        req.lba = lba;
+        req.sectors = sectors;
+        req.buffer = static_cast<uint8_t*>(const_cast<void*>(src));
 
-        DriverSubsystem::CommandStatus status = DriverSubsystem::executeCommand(device.driver, Command::WriteDevice, cmd);
+        DriverSubsystem::CommandStatus status = DriverSubsystem::executeCommand(device.driver, Command::WriteDevice, req);
 
         if (status != DriverSubsystem::CommandStatus::Success) return std::nullopt;
 
-        return cmd.size;
+        return req.sectors;
     }
+
+    //----------------------API----------------------
+
+    //----------------Management-API-----------------
 
     ResourceID addBlockDevice(DriverSubsystem::DriverID driver) {
         ResourceID resid = registry.allocate();
@@ -102,6 +139,10 @@ namespace Kernel::BlockSubsystem {
         devices.erase(id);
         registry.free(id);
     }
+
+    //----------------Management-API-----------------
+
+    //-----------------Callback-API------------------
 
     void setCallback(CallbackHandler handler, CallbackType type) {
         switch (type) {
@@ -142,4 +183,7 @@ namespace Kernel::BlockSubsystem {
             default: break;
         }
     }
+
+    //-----------------Callback-API------------------
+
 }
