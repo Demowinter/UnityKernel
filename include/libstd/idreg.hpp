@@ -20,6 +20,8 @@ namespace STDLib {
         }
 
         void free(T id) {
+            if (id == invalidID) return;
+            
             if (std::find(freeIDs.begin(), freeIDs.end(), id) == freeIDs.end()) freeIDs.push_back(id);
         }
 

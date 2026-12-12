@@ -31,6 +31,7 @@ namespace STDLib {
         void copy(const Vector& obj);
         void swap(Vector& obj);
 
+        void reserve(size_t size);
         void resize(size_t size);
 
         size_t capacity() const;

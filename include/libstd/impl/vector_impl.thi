@@ -9,15 +9,11 @@ namespace STDLib {
     template<typename Type>
     Vector<Type>::Vector(std::size_t size) {
         resize(size);
-
-        buffSize = size;
     }
 
     template<typename Type>
     Vector<Type>::Vector(const Type& data, std::size_t size) {
         resize(size);
-
-        buffSize = size;
 
         for (std::size_t i = 0; i < buffSize; i++) buffer[i] = data;
     }
@@ -77,7 +73,7 @@ namespace STDLib {
     }
 
     template<typename Type>
-    void Vector<Type>::resize(std::size_t size) {
+    void Vector<Type>::reserve(std::size_t size) {
         std::unique_ptr<Type[]> newbuffer{new Type[size]{}};
 
         std::size_t copySize = std::min(buffSize, size);
@@ -86,6 +82,13 @@ namespace STDLib {
 
         buffer = std::move(newbuffer);
         buffCapacity = size;
+    }
+
+    template<typename Type>
+    void Vector<Type>::resize(std::size_t size) {
+        reserve(size);
+
+        buffSize = size;
     }
 
     template<typename Type>
@@ -138,7 +141,7 @@ namespace STDLib {
     template<typename Type>
     void Vector<Type>::insert(std::size_t pos, const Type& value, std::size_t size) {
         if (std::numeric_limits<decltype(buffSize)>::max() - size <= buffSize) CXXRuntime::abort("STDLib::Vector::insert()", "vector overflow");
-        if (buffSize + size > buffCapacity) resize(buffSize + size);
+        if (buffSize + size > buffCapacity) reserve(buffSize + size);
 
         auto itInBegin = begin() + pos;
         auto itInEnd = end();
